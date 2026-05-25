@@ -1,0 +1,7 @@
+# Core qobuz-proxy package — install from the parent directory
+# In production: pip install /path/to/qobuz-proxy
+# In development: pip install -e /path/to/qobuz-proxy
+
+# The bridge uses only dependencies already declared in qobuz-proxy:
+#   aiohttp, zeroconf, protobuf, pyyaml
+# No additional Python packages required.

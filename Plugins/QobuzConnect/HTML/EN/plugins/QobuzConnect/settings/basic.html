@@ -1,0 +1,95 @@
+[% PROCESS settings/header.html %]
+
+[% WRAPPER settingSection %]
+
+	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_ACCOUNT" desc="PLUGIN_QOBUZCONNECT_ACCOUNT_DESC" %]
+		<table>
+			<tr>
+				<td>[% "PLUGIN_QOBUZCONNECT_USER_ID" | string %][% "COLON" | string %]</td>
+				<td><input type="text" class="stdedit" name="pref_user_id" id="user_id"
+					value="[% prefs.user_id | html %]" size="20" /></td>
+			</tr>
+			<tr>
+				<td>[% "PLUGIN_QOBUZCONNECT_AUTH_TOKEN" | string %][% "COLON" | string %]</td>
+				<td><input type="password" class="stdedit" name="pref_auth_token" id="auth_token"
+					value="[% prefs.auth_token | html %]" size="40" /></td>
+			</tr>
+		</table>
+	[% END %]
+
+	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_PLAYER" desc="PLUGIN_QOBUZCONNECT_PLAYER_DESC" %]
+		[% IF lms_players.size %]
+		<select class="stdedit" name="pref_player_mac" id="player_mac">
+			<option value="">— [% "PLUGIN_QOBUZCONNECT_PLAYER_SELECT" | string %] —</option>
+			[% FOREACH p IN lms_players %]
+			<option value="[% p.mac | html %]"
+				[% IF prefs.player_mac == p.mac %]selected[% END %]>
+				[% p.name | html %] ([% p.mac | html %])
+			</option>
+			[% END %]
+		</select>
+		[% ELSE %]
+		<input type="text" class="stdedit" name="pref_player_mac" id="player_mac"
+			value="[% prefs.player_mac | html %]" size="20"
+			placeholder="aa:bb:cc:dd:ee:ff" />
+		[% END %]
+	[% END %]
+
+	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_DEVICE_NAME" desc="PLUGIN_QOBUZCONNECT_DEVICE_NAME_DESC" %]
+		<input type="text" class="stdedit" name="pref_device_name" id="device_name"
+			value="[% prefs.device_name | html %]" size="30" />
+	[% END %]
+
+	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_MAX_QUALITY" desc="PLUGIN_QOBUZCONNECT_MAX_QUALITY_DESC" %]
+		<select class="stdedit" name="pref_max_quality" id="max_quality">
+			<option value="5"  [% IF prefs.max_quality == 5  %]selected[% END %]>MP3 320 kbps</option>
+			<option value="6"  [% IF prefs.max_quality == 6  || !prefs.max_quality %]selected[% END %]>FLAC 16 bit / 44.1 kHz (CD)</option>
+			<option value="7"  [% IF prefs.max_quality == 7  %]selected[% END %]>FLAC Hi-Res 24 bit / 96 kHz</option>
+			<option value="27" [% IF prefs.max_quality == 27 %]selected[% END %]>FLAC Hi-Res 24 bit / 192 kHz</option>
+		</select>
+	[% END %]
+
+	<hr class="sub-sep"/>
+
+	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_BRIDGE_STATUS" desc="" %]
+		[% IF bridge_running %]
+		<span style="color:#2e7d32;font-weight:bold">&#9679; [% "PLUGIN_QOBUZCONNECT_STATUS_RUNNING" | string %]</span>
+		<span style="color:#666;margin-left:8px">(PID [% bridge_pid %])</span>
+		[% ELSE %]
+		<span style="color:#c62828;font-weight:bold">&#9679; [% "PLUGIN_QOBUZCONNECT_STATUS_STOPPED" | string %]</span>
+		[% END %]
+	[% END %]
+
+	<hr class="sub-sep"/>
+
+	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_ADVANCED" desc="" %]
+		<table>
+			<tr>
+				<td>[% "PLUGIN_QOBUZCONNECT_HTTP_PORT" | string %][% "COLON" | string %]</td>
+				<td><input type="number" class="stdedit" name="pref_http_port" id="http_port"
+					value="[% prefs.http_port || 8690 %]" min="1024" max="65535" size="6" /></td>
+			</tr>
+			<tr>
+				<td>[% "PLUGIN_QOBUZCONNECT_PROXY_PORT" | string %][% "COLON" | string %]</td>
+				<td><input type="number" class="stdedit" name="pref_proxy_port" id="proxy_port"
+					value="[% prefs.proxy_port || 7121 %]" min="1024" max="65535" size="6" /></td>
+			</tr>
+			<tr>
+				<td>[% "PLUGIN_QOBUZCONNECT_LOG_LEVEL" | string %][% "COLON" | string %]</td>
+				<td>
+					<select class="stdedit" name="pref_log_level" id="log_level">
+						[% FOREACH lvl IN ['debug','info','warning','error'] %]
+						<option value="[% lvl %]"
+							[% IF prefs.log_level == lvl || (!prefs.log_level && lvl == 'info') %]selected[% END %]>
+							[% lvl %]
+						</option>
+						[% END %]
+					</select>
+				</td>
+			</tr>
+		</table>
+	[% END %]
+
+[% END %]
+
+[% PROCESS settings/footer.html %]

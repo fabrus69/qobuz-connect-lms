@@ -1,0 +1,16 @@
+<?xml version='1.0' standalone='yes'?>
+<extension>
+	<name>PLUGIN_QOBUZCONNECT</name>
+	<description>PLUGIN_QOBUZCONNECT_DESC</description>
+	<module>Plugins::QobuzConnect::Plugin</module>
+	<defaultState>enabled</defaultState>
+	<icon>plugins/Qobuz/html/images/qobuz.png</icon>
+	<optionsURL>plugins/QobuzConnect/settings/basic.html</optionsURL>
+	<version>1.0.0</version>
+	<type>2</type>
+	<targetApplication>
+		<id>SqueezeCenter</id>
+		<minVersion>7.9.0</minVersion>
+		<maxVersion>*</maxVersion>
+	</targetApplication>
+</extension>

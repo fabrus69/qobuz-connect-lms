@@ -1,0 +1,62 @@
+PLUGIN_QOBUZCONNECT
+	EN	Qobuz Connect
+
+PLUGIN_QOBUZCONNECT_DESC
+	EN	Adds a Qobuz Connect virtual device that sends audio to a Squeezebox player via LMS.
+
+PLUGIN_QOBUZCONNECT_SETTINGS
+	EN	Qobuz Connect Settings
+
+PLUGIN_QOBUZCONNECT_ACCOUNT
+	EN	Qobuz Account
+
+PLUGIN_QOBUZCONNECT_ACCOUNT_DESC
+	EN	Enter your Qobuz credentials. The auth token can be found in the Qobuz desktop app or obtained via the API.
+
+PLUGIN_QOBUZCONNECT_USER_ID
+	EN	User ID
+
+PLUGIN_QOBUZCONNECT_AUTH_TOKEN
+	EN	Auth Token
+
+PLUGIN_QOBUZCONNECT_PLAYER
+	EN	Squeezebox Player
+
+PLUGIN_QOBUZCONNECT_PLAYER_DESC
+	EN	Select the player that will receive audio from the Qobuz app.
+
+PLUGIN_QOBUZCONNECT_PLAYER_SELECT
+	EN	select a player
+
+PLUGIN_QOBUZCONNECT_DEVICE_NAME
+	EN	Device Name
+
+PLUGIN_QOBUZCONNECT_DEVICE_NAME_DESC
+	EN	Name shown in the Qobuz app Connect device list.
+
+PLUGIN_QOBUZCONNECT_MAX_QUALITY
+	EN	Streaming Quality
+
+PLUGIN_QOBUZCONNECT_MAX_QUALITY_DESC
+	EN	Maximum audio quality requested from Qobuz.
+
+PLUGIN_QOBUZCONNECT_BRIDGE_STATUS
+	EN	Bridge Status
+
+PLUGIN_QOBUZCONNECT_STATUS_RUNNING
+	EN	Running
+
+PLUGIN_QOBUZCONNECT_STATUS_STOPPED
+	EN	Stopped
+
+PLUGIN_QOBUZCONNECT_ADVANCED
+	EN	Advanced Settings
+
+PLUGIN_QOBUZCONNECT_HTTP_PORT
+	EN	Discovery Port
+
+PLUGIN_QOBUZCONNECT_PROXY_PORT
+	EN	Audio Proxy Port
+
+PLUGIN_QOBUZCONNECT_LOG_LEVEL
+	EN	Log Level
