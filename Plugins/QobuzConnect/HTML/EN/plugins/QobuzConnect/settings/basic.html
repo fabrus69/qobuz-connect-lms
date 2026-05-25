@@ -3,16 +3,26 @@
 [% WRAPPER settingSection %]
 
 	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_ACCOUNT" desc="PLUGIN_QOBUZCONNECT_ACCOUNT_DESC" %]
+		[% IF login_error %]
+		<p style="color:#c62828;font-weight:bold">[% "PLUGIN_QOBUZCONNECT_LOGIN_ERROR" | string(login_error) %]</p>
+		[% ELSIF login_ok %]
+		<p style="color:#2e7d32;font-weight:bold">[% "PLUGIN_QOBUZCONNECT_LOGIN_OK" | string(login_display_name) %]</p>
+		[% ELSIF qobuz_logged_in %]
+		<p style="color:#2e7d32">[% "PLUGIN_QOBUZCONNECT_LOGGED_IN_AS" | string(qobuz_display_name) %]</p>
+		[% ELSE %]
+		<p style="color:#888">[% "PLUGIN_QOBUZCONNECT_NOT_LOGGED_IN" | string %]</p>
+		[% END %]
 		<table>
 			<tr>
-				<td>[% "PLUGIN_QOBUZCONNECT_USER_ID" | string %][% "COLON" | string %]</td>
-				<td><input type="text" class="stdedit" name="pref_user_id" id="user_id"
-					value="[% prefs.user_id | html %]" size="20" /></td>
+				<td>[% "PLUGIN_QOBUZCONNECT_EMAIL" | string %][% "COLON" | string %]</td>
+				<td><input type="email" class="stdedit" name="pref_email" id="email"
+					value="[% prefs.email | html %]" size="30" /></td>
 			</tr>
 			<tr>
-				<td>[% "PLUGIN_QOBUZCONNECT_AUTH_TOKEN" | string %][% "COLON" | string %]</td>
-				<td><input type="password" class="stdedit" name="pref_auth_token" id="auth_token"
-					value="[% prefs.auth_token | html %]" size="40" /></td>
+				<td>[% "PLUGIN_QOBUZCONNECT_PASSWORD" | string %][% "COLON" | string %]</td>
+				<td><input type="password" class="stdedit" name="pref_password" id="password"
+					value="" [% IF prefs.email %]placeholder="••••••••"[% END %] size="30" /></td>
+				<td class="hint">[% "PLUGIN_QOBUZCONNECT_PASSWORD_DESC" | string %]</td>
 			</tr>
 		</table>
 	[% END %]

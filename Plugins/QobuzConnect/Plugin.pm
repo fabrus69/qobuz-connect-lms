@@ -16,6 +16,9 @@ use File::Basename qw(dirname);
 use File::Spec;
 use POSIX ();
 use Scalar::Util qw(blessed);
+use Digest::MD5 qw(md5_hex);
+use LWP::UserAgent;
+use JSON::XS;
 
 use Slim::Utils::Log;
 use Slim::Utils::Prefs;
@@ -66,10 +69,13 @@ sub initPlugin {
 
     # Default preference values
     $prefs->init({
-        device_name  => 'Squeezebox',
-        player_mac   => '',
+        email        => '',
+        password     => '',
         user_id      => '',
         auth_token   => '',
+        display_name => '',
+        device_name  => 'Squeezebox',
+        player_mac   => '',
         max_quality  => 6,
         http_port    => 8690,
         proxy_port   => 7121,
@@ -79,6 +85,11 @@ sub initPlugin {
     if (main::WEBUI) {
         require Plugins::QobuzConnect::Settings;
         Plugins::QobuzConnect::Settings->new($class);
+    }
+
+    # If credentials are stored but token is missing, attempt login before starting bridge
+    if ($prefs->get('email') && $prefs->get('password') && !$prefs->get('auth_token')) {
+        $class->login_qobuz();
     }
 
     # Start the bridge after a short delay so LMS finishes its own init first
@@ -227,6 +238,59 @@ sub _watchdog {
 # ---------------------------------------------------------------------------
 # Public helpers used by Settings.pm
 # ---------------------------------------------------------------------------
+
+sub login_qobuz {
+    my ($class, $email, $password) = @_;
+
+    $email    //= $prefs->get('email')    // '';
+    $password //= $prefs->get('password') // '';
+
+    unless ($email && $password) {
+        return { error => 'Missing email or password' };
+    }
+
+    my $ua = LWP::UserAgent->new(timeout => 15, agent => 'Mozilla/5.0');
+    my $resp = $ua->post(
+        'https://www.qobuz.com/api.json/0.2/user/login',
+        'X-App-Id' => '304027809',
+        Content_Type => 'application/x-www-form-urlencoded',
+        Content => [
+            email    => $email,
+            password => md5_hex($password),
+            app_id   => '304027809',
+        ],
+    );
+
+    unless ($resp->is_success) {
+        my $msg = eval { decode_json($resp->content)->{message} } || $resp->status_line;
+        $log->warn("Qobuz login failed: $msg");
+        return { error => $msg };
+    }
+
+    my $data = eval { decode_json($resp->content) };
+    if ($@ || !$data) {
+        return { error => 'Invalid response from Qobuz' };
+    }
+
+    my $user_id    = $data->{user}{id}       // '';
+    my $auth_token = $data->{user_auth_token} // '';
+    my $name       = $data->{user}{display_name} // $email;
+
+    unless ($user_id && $auth_token) {
+        my $msg = $data->{message} || 'Login failed';
+        $log->warn("Qobuz login error: $msg");
+        return { error => $msg };
+    }
+
+    $prefs->set('email',        $email);
+    $prefs->set('password',     $password);
+    $prefs->set('user_id',      $user_id);
+    $prefs->set('auth_token',   $auth_token);
+    $prefs->set('display_name', $name);
+
+    $log->info("Logged in to Qobuz as $name (ID: $user_id)");
+    return { ok => 1, display_name => $name, user_id => $user_id };
+}
 
 sub bridge_status {
     return {

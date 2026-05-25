@@ -19,10 +19,9 @@ sub page {
 
 sub prefs {
 	return ($prefs, qw(
+		email
 		device_name
 		player_mac
-		user_id
-		auth_token
 		max_quality
 		http_port
 		proxy_port
@@ -34,12 +33,27 @@ sub handler {
 	my ($class, $client, $params, $callback, @args) = @_;
 
 	if ($params->{saveSettings}) {
+		my $password = $params->{pref_password} // '';
+		if ($password) {
+			my $email  = $params->{pref_email} // $prefs->get('email') // '';
+			my $result = Plugins::QobuzConnect::Plugin->login_qobuz($email, $password);
+			if ($result->{ok}) {
+				$params->{login_ok}           = 1;
+				$params->{login_display_name} = $result->{display_name};
+			} else {
+				$params->{login_error} = $result->{error};
+			}
+		}
 		Plugins::QobuzConnect::Plugin->restart_bridge();
 	}
 
 	my $status = Plugins::QobuzConnect::Plugin->bridge_status();
 	$params->{bridge_running} = $status->{running} ? 1 : 0;
 	$params->{bridge_pid}     = $status->{pid} || '';
+
+	$params->{qobuz_logged_in}    = $prefs->get('user_id') ? 1 : 0;
+	$params->{qobuz_display_name} = $prefs->get('display_name') // '';
+	$params->{qobuz_user_id}      = $prefs->get('user_id') // '';
 
 	my @players;
 	for my $c (Slim::Player::Client::clients()) {

@@ -11,13 +11,28 @@ PLUGIN_QOBUZCONNECT_ACCOUNT
 	EN	Qobuz Account
 
 PLUGIN_QOBUZCONNECT_ACCOUNT_DESC
-	EN	Enter your Qobuz credentials. The auth token can be found in the Qobuz desktop app or obtained via the API.
+	EN	Enter your Qobuz email and password. The plugin will authenticate automatically.
 
-PLUGIN_QOBUZCONNECT_USER_ID
-	EN	User ID
+PLUGIN_QOBUZCONNECT_EMAIL
+	EN	Email
 
-PLUGIN_QOBUZCONNECT_AUTH_TOKEN
-	EN	Auth Token
+PLUGIN_QOBUZCONNECT_PASSWORD
+	EN	Password
+
+PLUGIN_QOBUZCONNECT_PASSWORD_DESC
+	EN	Leave blank to keep the current password.
+
+PLUGIN_QOBUZCONNECT_LOGGED_IN_AS
+	EN	Logged in as %s
+
+PLUGIN_QOBUZCONNECT_NOT_LOGGED_IN
+	EN	Not logged in — enter your credentials and save.
+
+PLUGIN_QOBUZCONNECT_LOGIN_OK
+	EN	Successfully logged in as %s
+
+PLUGIN_QOBUZCONNECT_LOGIN_ERROR
+	EN	Login failed: %s
 
 PLUGIN_QOBUZCONNECT_PLAYER
 	EN	Squeezebox Player
