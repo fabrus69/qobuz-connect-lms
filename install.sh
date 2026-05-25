@@ -90,7 +90,7 @@ PIP="python3 -m pip"
 # ---------------------------------------------------------------------------
 echo ">>> Installing qobuz-proxy Python package..."
 mkdir -p "$BRIDGE_DIR/lib"
-$PIP install --quiet --target "$BRIDGE_DIR/lib" "$REPO_ROOT"
+$PIP install --quiet --upgrade --target "$BRIDGE_DIR/lib" "$REPO_ROOT"
 
 # ---------------------------------------------------------------------------
 # 3. Copy bridge code to BRIDGE_DIR
