@@ -85,10 +85,12 @@ fi
 PIP="python3 -m pip"
 
 # ---------------------------------------------------------------------------
-# 2. Install the qobuz-proxy Python package
+# 2. Install the qobuz-proxy Python package into BRIDGE_DIR/lib
+#    (--target avoids user/root site-packages issues on piCorePlayer)
 # ---------------------------------------------------------------------------
 echo ">>> Installing qobuz-proxy Python package..."
-$PIP install --quiet "$REPO_ROOT"
+mkdir -p "$BRIDGE_DIR/lib"
+$PIP install --quiet --target "$BRIDGE_DIR/lib" "$REPO_ROOT"
 
 # ---------------------------------------------------------------------------
 # 3. Copy bridge code to BRIDGE_DIR
@@ -115,17 +117,19 @@ chmod +x "$BRIDGE_DIR/run_bridge.sh"
 DEST_PLUGIN="$LMS_PLUGIN_DIR/QobuzConnect"
 echo ">>> Installing Perl plugin to $DEST_PLUGIN..."
 mkdir -p "$DEST_PLUGIN"
-cp "$PLUGIN_SRC/Plugin.pm"   "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/Settings.pm" "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/install.xml" "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/strings.txt" "$DEST_PLUGIN/"
-cp -r "$PLUGIN_SRC/HTML"     "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/Plugin.pm"          "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/ProtocolHandler.pm" "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/Settings.pm"        "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/install.xml"        "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/strings.txt"        "$DEST_PLUGIN/"
+cp -r "$PLUGIN_SRC/HTML"            "$DEST_PLUGIN/"
 
 # Export bridge dir so the Perl plugin can find the Python script
 PLUGIN_ENV="$DEST_PLUGIN/env.conf"
 cat > "$PLUGIN_ENV" << EOF
 QOBUZCONNECT_BRIDGE_DIR=$BRIDGE_DIR
 QOBUZCONNECT_PYTHON=python3
+PYTHONPATH=$BRIDGE_DIR/lib
 EOF
 echo ">>> Plugin env written to $PLUGIN_ENV"
 

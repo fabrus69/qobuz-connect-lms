@@ -145,10 +145,13 @@ class LMSBackend(AudioBackend):
         self._playback_started_at = time.monotonic()
 
         encoded_url = urllib.parse.quote(actual_url, safe="")
-        await self._player_cmd(f"playlist play {encoded_url}")
+        encoded_title = urllib.parse.quote(metadata.title or "", safe="")
+        await self._player_cmd(f"playlist play {encoded_url} {encoded_title}")
 
         self._notify_state_change(PlaybackState.PLAYING)
         logger.info(f"Playing via LMS: {metadata.artist} - {metadata.title}")
+
+        asyncio.ensure_future(self._push_now_playing_delayed(metadata))
 
     async def pause(self) -> None:
         await self._player_cmd("pause 1")
@@ -279,6 +282,26 @@ class LMSBackend(AudioBackend):
         if len(parts) <= skip:
             return None
         return parts[skip]
+
+    async def _push_now_playing_delayed(self, metadata: "BackendTrackMetadata") -> None:
+        """Wait briefly for LMS to register the new stream, then push full metadata."""
+        await asyncio.sleep(1.5)
+        await self._push_now_playing(metadata)
+
+    async def _push_now_playing(self, metadata: "BackendTrackMetadata") -> None:
+        """Send track metadata to LMS via the qobuzconnect nowplaying CLI command."""
+        def q(s: str) -> str:
+            return urllib.parse.quote(s or "", safe="")
+
+        cmd = (
+            f"qobuzconnect nowplaying"
+            f" {q(metadata.title)}"
+            f" {q(metadata.artist)}"
+            f" {q(metadata.album)}"
+            f" {q(metadata.artwork_url)}"
+        )
+        await self._player_cmd(cmd)
+        logger.debug(f"Pushed metadata to LMS: {metadata.artist} - {metadata.title}")
 
     async def _poll_state_loop(self) -> None:
         """Periodically poll LMS for player state and emit track-ended events."""

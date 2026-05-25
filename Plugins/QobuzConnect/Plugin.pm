@@ -19,6 +19,7 @@ use Scalar::Util qw(blessed);
 use Digest::MD5 qw(md5_hex);
 use LWP::UserAgent;
 use JSON::XS;
+use URI::Escape qw(uri_unescape);
 
 use Slim::Utils::Log;
 use Slim::Utils::Prefs;
@@ -36,7 +37,7 @@ use Slim::Utils::Timers;
             chomp $line;
             next if $line =~ /^\s*#/ || $line !~ /\S/;
             if ($line =~ /^(\w+)=(.+)$/) {
-                $ENV{$1} //= $2;  # only set if not already in environment
+                $ENV{$1} = $2;  # env.conf always takes precedence
             }
         }
         close $fh;
@@ -86,6 +87,11 @@ sub initPlugin {
         require Plugins::QobuzConnect::Settings;
         Plugins::QobuzConnect::Settings->new($class);
     }
+
+    Slim::Control::Request::addDispatch(
+        ['qobuzconnect', 'nowplaying', '_title', '_artist', '_album', '_artwork'],
+        [1, 0, 0, \&_cmd_now_playing],
+    );
 
     # If credentials are stored but token is missing, attempt login before starting bridge
     if ($prefs->get('email') && $prefs->get('password') && !$prefs->get('auth_token')) {
@@ -238,6 +244,43 @@ sub _watchdog {
 # ---------------------------------------------------------------------------
 # Public helpers used by Settings.pm
 # ---------------------------------------------------------------------------
+
+sub _cmd_now_playing {
+    my $request = shift;
+    my $client  = $request->client() or return $request->setStatusBadDispatch();
+
+    my $title   = uri_unescape($request->getParam('_title')   // '');
+    my $artist  = uri_unescape($request->getParam('_artist')  // '');
+    my $album   = uri_unescape($request->getParam('_album')   // '');
+    my $artwork = uri_unescape($request->getParam('_artwork') // '');
+
+    my $url = Slim::Player::Playlist::url($client) // '';
+
+    $log->info("Now playing: $artist - $title [$album]");
+
+    # Set the stream title shown in LMS displays
+    Slim::Music::Info::setCurrentTitle($url, $title, $client) if $url;
+
+    # Cache the artwork URL so LMS artwork proxy can find it
+    if ($artwork && $url) {
+        Slim::Utils::Cache->new->set("remote_image_$url", $artwork, '1 day');
+    }
+
+    # Store full metadata in the playing song object for web UI queries
+    if (my $song = $client->playingSong()) {
+        $song->pluginData('meta', {
+            title   => $title,
+            artist  => $artist,
+            album   => $album,
+            cover   => $artwork,
+        });
+    }
+
+    # Notify all connected displays and controllers
+    Slim::Control::Request::notifyFromArray($client, ['newmetadata']);
+
+    $request->setStatusDone();
+}
 
 sub login_qobuz {
     my ($class, $email, $password) = @_;
