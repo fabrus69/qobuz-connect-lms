@@ -114,12 +114,12 @@ chmod +x "$BRIDGE_DIR/run_bridge.sh"
 # ---------------------------------------------------------------------------
 DEST_PLUGIN="$LMS_PLUGIN_DIR/QobuzConnect"
 echo ">>> Installing Perl plugin to $DEST_PLUGIN..."
-mkdir -p "$DEST_PLUGIN/settings"
-cp "$PLUGIN_SRC/Plugin.pm"           "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/Settings.pm"         "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/install.xml"         "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/strings.txt"         "$DEST_PLUGIN/"
-cp "$PLUGIN_SRC/settings/basic.html" "$DEST_PLUGIN/settings/"
+mkdir -p "$DEST_PLUGIN"
+cp "$PLUGIN_SRC/Plugin.pm"   "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/Settings.pm" "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/install.xml" "$DEST_PLUGIN/"
+cp "$PLUGIN_SRC/strings.txt" "$DEST_PLUGIN/"
+cp -r "$PLUGIN_SRC/HTML"     "$DEST_PLUGIN/"
 
 # Export bridge dir so the Perl plugin can find the Python script
 PLUGIN_ENV="$DEST_PLUGIN/env.conf"
