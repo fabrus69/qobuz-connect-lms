@@ -279,10 +279,18 @@ class MetadataService:
                     actual_quality = result.get("format_id", quality)
                     metadata.actual_quality = actual_quality
 
-                    if actual_quality != self._max_quality:
+                    # Build an accurate quality description using the real sample rate
+                    sampling_rate = result.get("sampling_rate", 0)
+                    bit_depth = result.get("bit_depth", 0)
+                    if sampling_rate and bit_depth:
+                        actual_label = f"FLAC {bit_depth}-bit/{int(sampling_rate)}kHz"
+                    else:
+                        actual_label = AudioQuality.get_name(actual_quality)
+
+                    if actual_quality != self._max_quality or (sampling_rate and sampling_rate != 44.1):
                         logger.info(
                             f"Track {metadata.track_id}: actual quality "
-                            f"{AudioQuality.get_name(actual_quality)} "
+                            f"{actual_label} "
                             f"(requested {AudioQuality.get_name(self._max_quality)})"
                         )
                     return
