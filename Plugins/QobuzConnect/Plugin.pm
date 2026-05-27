@@ -276,6 +276,22 @@ sub _cmd_now_playing {
         });
     }
 
+    # Update Slim::Schema so artist/album appear in standard status API responses
+    if ($url && ($artist || $album)) {
+        my %attrs = (TITLE => $title);
+        $attrs{ARTIST} = $artist if $artist;
+        $attrs{ALBUM}  = $album  if $album;
+        eval {
+            Slim::Schema->updateOrCreate({
+                url        => $url,
+                attributes => \%attrs,
+                readTags   => 0,
+                checkMTime => 0,
+            });
+        };
+        $log->warn("Track metadata update failed: $@") if $@;
+    }
+
     # Notify all connected displays and controllers
     Slim::Control::Request::notifyFromArray($client, ['newmetadata']);
 
