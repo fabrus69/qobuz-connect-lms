@@ -21,7 +21,6 @@ from qobuz_proxy.connect import ConnectTokens, DiscoveryService, WsManager
 from qobuz_proxy.playback import (
     MetadataService,
     PlaybackCommandHandler,
-    QobuzPlayer,
     QobuzQueue,
     QueueHandler,
     StateReporter,
@@ -34,9 +33,11 @@ from qobuz_proxy.playback.state_reporter import PlaybackStateReport, wire_playin
 from qobuz_proxy.config import Config, DeviceConfig, QobuzConfig, ServerConfig, LoggingConfig
 
 if __package__:
-    from .lms_backend import LMSBackend  # package mode
+    from .lms_backend import LMSBackend
+    from .lms_player import LMSPlayer
 else:
-    from lms_backend import LMSBackend  # type: ignore[import-not-found,no-redef]  # script mode
+    from lms_backend import LMSBackend  # type: ignore[import-not-found,no-redef]
+    from lms_player import LMSPlayer  # type: ignore[import-not-found,no-redef]
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,7 @@ class LMSBridgeApp:
         self._proxy_server: Optional[AudioProxyServer] = None
         self._metadata_service: Optional[MetadataService] = None
         self._queue: Optional[QobuzQueue] = None
-        self._player: Optional[QobuzPlayer] = None
+        self._player: Optional[LMSPlayer] = None
         self._state_reporter: Optional[StateReporter] = None
 
         # Connect components
@@ -175,7 +176,7 @@ class LMSBridgeApp:
 
         # 3. Create queue + player
         self._queue = QobuzQueue()
-        self._player = QobuzPlayer(
+        self._player = LMSPlayer(
             queue=self._queue,
             metadata_service=self._metadata_service,
             backend=self._backend,
@@ -330,15 +331,19 @@ class LMSBridgeApp:
                         )
                 self._ws_manager.register_handler(1, self._handle_protocol_error)
 
+                # Upstream expects callbacks returning asyncio.Future.
+                ws = self._ws_manager
                 self._state_reporter = StateReporter(
                     player=self._player,
                     queue=self._queue,
-                    send_callback=self._send_state_report,
+                    send_callback=lambda report: asyncio.create_task(self._send_state_report(report)),
                 )
                 self._player.set_state_reporter(self._state_reporter)
-                self._player.set_volume_report_callback(self._ws_manager.send_volume_changed)
+                self._player.set_volume_report_callback(
+                    lambda volume: asyncio.create_task(ws.send_volume_changed(volume))
+                )
                 self._player.set_file_quality_report_callback(
-                    self._ws_manager.send_file_audio_quality_changed
+                    lambda quality: asyncio.create_task(ws.send_file_audio_quality_changed(quality))
                 )
 
                 await self._ws_manager.start()

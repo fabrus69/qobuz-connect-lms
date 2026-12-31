@@ -93,6 +93,11 @@ sub initPlugin {
         [1, 0, 0, \&_cmd_now_playing],
     );
 
+    Slim::Control::Request::addDispatch(
+        ['qobuzconnect', 'startat', '_position_ms', '_url'],
+        [1, 0, 0, \&_cmd_start_at],
+    );
+
     # If credentials are stored but token is missing, attempt login before starting bridge
     if ($prefs->get('email') && $prefs->get('password') && !$prefs->get('auth_token')) {
         $class->login_qobuz();
@@ -138,6 +143,8 @@ sub _python3 {
 
 sub _build_env {
     my %env = %ENV;
+    # Older plugin versions do not register the native start command.
+    $env{QOBUZCONNECT_START_AT} = 1;
 
     $env{QOBUZ_USER_ID}            = $prefs->get('user_id')      // '';
     $env{QOBUZ_AUTH_TOKEN}         = $prefs->get('auth_token')   // '';
@@ -244,6 +251,28 @@ sub _watchdog {
 # ---------------------------------------------------------------------------
 # Public helpers used by Settings.pm
 # ---------------------------------------------------------------------------
+
+# The bridge has loaded a single stream without playing it. Recheck ownership
+# in the same event-loop turn as the jump, before issuing any playback command.
+sub _cmd_start_at {
+    my $request = shift;
+    my $client = $request->client() or return $request->setStatusBadDispatch();
+    my $ms = $request->getParam('_position_ms') // '';
+    my $url = $request->getParam('_url') // '';
+    return $request->setStatusBadParams() unless $ms =~ /^\d{1,10}$/ && $ms > 0 && length $url;
+
+    my $result = 'changed';
+    if ($client->isStopped() && Slim::Player::Playlist::count($client) == 1
+        && (Slim::Player::Playlist::url($client, 0) // '') eq $url) {
+        # Song::open derives the HTTP byte offset from the time offset.
+        my $jump = $client->execute([
+            'playlist', 'jump', 0, 0, 0, { timeOffset => $ms / 1000 }
+        ]);
+        $result = $jump && $jump->isStatusDone() ? 'started' : 'unsupported';
+    }
+    $request->addResult('_outcome', $result);
+    $request->setStatusDone();
+}
 
 sub _cmd_now_playing {
     my $request = shift;

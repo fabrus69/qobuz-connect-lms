@@ -8,11 +8,13 @@ are proxied with proper headers, exactly like the DLNA backend does.
 
 import asyncio
 import logging
+import os
 import time
 import urllib.parse
+from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import uuid4
-from typing import Awaitable, Callable, Optional, TYPE_CHECKING
+from typing import Awaitable, Callable, Iterator, Optional, TYPE_CHECKING
 
 from qobuz_proxy.backends.base import AudioBackend
 from qobuz_proxy.backends.types import (
@@ -85,6 +87,9 @@ class LMSBackend(AudioBackend):
         self._duration_ms: int = 0
         self._last_position_ms = 0
         self._position_floor_ms = 0
+        self._starting: Optional[tuple[asyncio.Task, int]] = None
+        self._applied_start: Optional[tuple[asyncio.Task, int]] = None
+        self._native_start_ms = 0
 
     # =========================================================================
     # Proxy server wiring (same interface as DLNABackend)
@@ -157,7 +162,79 @@ class LMSBackend(AudioBackend):
         if key and self._proxy_server:
             self._proxy_server.unregister_track(key)
 
+    @contextmanager
+    def starting_at(self, position_ms: int) -> Iterator[None]:
+        """Scope the initial offset to the task performing this track start."""
+        task = asyncio.current_task()
+        self._applied_start = None
+        self._starting = (task, position_ms) if task and position_ms > 0 else None
+        try:
+            yield
+        finally:
+            self._starting = None
+            if self._applied_start:
+                # A cancelled/failed start may omit the immediate upstream seek.
+                asyncio.get_running_loop().call_soon(self._expire_start, self._applied_start)
+
+    def _expire_start(self, start: tuple[asyncio.Task, int]) -> None:
+        if self._applied_start is start:
+            self._applied_start = None
+
     async def play(self, url: str, metadata: BackendTrackMetadata) -> None:
+        start = self._starting
+        if start and start[0] is asyncio.current_task():
+            await self.play_at(url, metadata, start[1])
+            # All three upstream start paths immediately seek in the same task.
+            # Only consume this one call, never a later manual seek.
+            self._applied_start = start
+        else:
+            await self._play_from_zero(url, metadata)
+
+    async def _play_then_seek(
+        self, url: str, metadata: BackendTrackMetadata, position_ms: int
+    ) -> None:
+        await self._play_from_zero(url, metadata)
+        await self.seek(position_ms)
+
+    async def play_at(self, url: str, metadata: BackendTrackMetadata, position_ms: int) -> None:
+        if not self._proxy_server or os.getenv("QOBUZCONNECT_START_AT") != "1":
+            await self._play_then_seek(url, metadata, position_ms)
+            return
+
+        async with self._playlist_lock:
+            key = metadata.track_id
+            stream = self._stream_url(url, metadata, key)
+            encoded = urllib.parse.quote(stream, safe="")
+            title = urllib.parse.quote(metadata.title or "", safe="")
+            if not await self._player_cmd("playlist clear"):
+                raise ConnectionError("LMS did not acknowledge playlist clear")
+            self._forget_queued()
+            self._current_proxy_url = None
+            if not await self._player_cmd(f"playlist add {encoded} {title}"):
+                raise ConnectionError("LMS did not acknowledge playlist add")
+            if await self._playlist_value("path", "0") != stream:
+                raise RuntimeError("LMS playlist changed during handoff")
+
+            reply = await self._player_cmd(f"qobuzconnect startat {position_ms} {encoded}")
+            outcome = self._parse_response(
+                reply, "qobuzconnect", "startat", str(position_ms), stream
+            )
+            if outcome == "started":
+                self._activate(stream, metadata, key)
+                self._last_position_ms = position_ms
+                self._position_floor_ms = position_ms
+                self._native_start_ms = position_ms
+                logger.info("LMS native start at %d ms", position_ms)
+                return
+            # A timeout may mean that the jump succeeded but its reply was
+            # lost. Never restart from zero or take over a different playlist.
+            if outcome != "unsupported":
+                raise RuntimeError("LMS did not confirm the requested handoff")
+
+        logger.warning("LMS rejected native positioning, using play and seek")
+        await self._play_then_seek(url, metadata, position_ms)
+
+    async def _play_from_zero(self, url: str, metadata: BackendTrackMetadata) -> None:
         async with self._playlist_lock:
             key = metadata.track_id
             actual_url = self._stream_url(url, metadata, key)
@@ -172,6 +249,7 @@ class LMSBackend(AudioBackend):
         if key != self._current_key:
             self._release_key(self._current_key)
         self._current_key = key
+        self._native_start_ms = 0
         self._duration_ms = metadata.duration_ms
         self._current_proxy_url = actual_url
         self._last_position_ms = 0
@@ -210,8 +288,12 @@ class LMSBackend(AudioBackend):
     # =========================================================================
 
     async def seek(self, position_ms: int) -> None:
+        if self._applied_start == (asyncio.current_task(), position_ms):
+            self._applied_start = None
+            return
         if not self._current_proxy_url:
             return
+        self._native_start_ms = 0
         self._last_position_ms = position_ms
         seconds = position_ms / 1000.0
         self._position_floor_ms = 0
@@ -264,6 +346,26 @@ class LMSBackend(AudioBackend):
         if value is not None:
             try:
                 position = int(float(value) * 1000)
+                # Some HTTP streams accept a jump before the bitrate is known
+                # but then start at zero. Check the real clock before masking it.
+                target = self._native_start_ms
+                if target and position > 0 and self._current_proxy_url:
+                    if position >= target - 1000:
+                        self._native_start_ms = 0
+                        self._position_floor_ms = 0
+                    elif time.monotonic() - self._playback_started_at >= 2:
+                        async with self._playlist_lock:
+                            if self._native_start_ms == target and self._current_proxy_url:
+                                path = self._parse_response(
+                                    await self._player_cmd("path ?"), "path"
+                                )
+                                if (
+                                    path == self._current_proxy_url
+                                    and self._native_start_ms == target
+                                ):
+                                    self._native_start_ms = 0
+                                    logger.warning("LMS ignored initial position, correcting once")
+                                    await self._player_cmd(f"time {target / 1000:.3f}")
                 if position < self._position_floor_ms:
                     return self._position_floor_ms
                 self._position_floor_ms = 0

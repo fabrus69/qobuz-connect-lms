@@ -5,6 +5,7 @@ from urllib.parse import quote, unquote
 import pytest
 
 from bridge.lms_backend import LMSBackend
+from bridge.lms_player import LMSPlayer
 from qobuz_proxy.backends.dlna.proxy_server import AudioProxyServer
 from qobuz_proxy.backends.types import BackendTrackMetadata, PlaybackState
 
@@ -139,14 +140,14 @@ async def test_rejected_add(player):
 
 
 async def test_qobuz_player_consumes_next_item_and_resets_position(player):
-    from qobuz_proxy.playback import QobuzPlayer, QobuzQueue
+    from qobuz_proxy.playback import QobuzQueue
 
     backend, lms = player
     metadata = Mock()
     metadata.get_track_format.return_value = (6, 44100, 16)
     metadata.get_track_actual_quality.return_value = 6
     reporter = AsyncMock()
-    core = QobuzPlayer(QobuzQueue(), metadata, backend, play_reporter=reporter)
+    core = LMSPlayer(QobuzQueue(), metadata, backend, play_reporter=reporter)
     core._state = PlaybackState.PLAYING
     core._position_value_ms = 89900
     core._get_track_url = AsyncMock(return_value="https://example.invalid/2")

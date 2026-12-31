@@ -131,7 +131,7 @@ class QobuzPlayer:
         # Volume
         self._volume: int = 50  # Cached volume level (0-100)
         self._fixed_volume: bool = False  # From config
-        self._volume_report_callback: Optional[Callable[[int], Awaitable[object]]] = None
+        self._volume_report_callback: Optional[Callable[[int], asyncio.Future]] = None
         # Volume changes go to the renderer one at a time and only the newest
         # waiting level is sent: a slider drag sends a burst of levels, and a
         # slow renderer (~200 ms per change on Sonos) would otherwise replay
@@ -146,7 +146,7 @@ class QobuzPlayer:
         self._volume_sync_task: Optional[asyncio.Task] = None
 
         # File quality report callback - called when track starts playing
-        self._file_quality_report_callback: Optional[Callable[[int], Awaitable[object]]] = None
+        self._file_quality_report_callback: Optional[Callable[[int], asyncio.Future]] = None
 
         # Next track callback - used when track ends to get the next track from SET_STATE
         self._get_next_track_callback: Optional[Callable[[], Optional[dict]]] = None
@@ -253,11 +253,11 @@ class QobuzPlayer:
         """
         self._state_reporter = reporter
 
-    def set_volume_report_callback(self, callback: Callable[[int], Awaitable[object]]) -> None:
+    def set_volume_report_callback(self, callback: Callable[[int], asyncio.Future]) -> None:
         """Set callback to report volume changes to app."""
         self._volume_report_callback = callback
 
-    def set_file_quality_report_callback(self, callback: Callable[[int], Awaitable[object]]) -> None:
+    def set_file_quality_report_callback(self, callback: Callable[[int], asyncio.Future]) -> None:
         """Set callback to report file quality when track starts playing."""
         self._file_quality_report_callback = callback
 

@@ -43,6 +43,29 @@ The **Perl plugin** integrates with LMS to provide a settings UI and manages the
 
 ---
 
+## LMS integration
+
+The `qobuz_proxy/` package matches upstream 1.9.0 (commit `1f2951c`).
+`bridge/lms_player.py` passes the initial position from the upstream player
+to the LMS backend. The backend combines the normal play and seek calls
+into a single native start. When upgrading upstream, run the LMS handoff
+and gapless tests to check that the player still uses this call sequence.
+
+## Transferring playback from the Qobuz app
+
+Install the Perl plugin and the Python bridge together, then restart LMS.
+The plugin registers the `qobuzconnect startat` command at server startup.
+When the app transfers a track with a positive position, the bridge queues
+the stream without starting it. The plugin checks the player and URL before
+requesting a single LMS jump with the initial time offset. Older plugins
+continue to use play followed by seek.
+
+To test, play a track on the phone for at least 30 seconds, select the
+Squeezebox and listen for any audio from the beginning of the track.
+Check the bridge log for `LMS native start at`. This confirms command
+acceptance. A subsequent `LMS ignored initial position` means that the
+bridge detected a clock behind the target and tried a corrective seek.
+
 ## Gapless playback
 
 When Qobuz supplies the next item, the bridge adds one stream to the native
@@ -68,6 +91,30 @@ depends on the player, buffering and any format changes between tracks.
 | qobuz-proxy Python package | 1.9.0 (bundled, [upstream](https://github.com/fabrus69/qobuz-proxy/tree/1f2951c)) |
 
 ---
+
+## Update an existing piCorePlayer installation from your computer
+
+From the repository root, run the following command. The default SSH target
+is `tc@192.168.1.99`. To select another host, pass `tc@hostname` as an argument.
+
+```sh
+./install-raspberry.py
+```
+
+The script uses Python 3, OpenSSH, an existing trusted host key and SSH key
+authentication. The remote user needs passwordless sudo. It targets the
+standard installation in `/opt/qobuz-bridge` with LMS plugins under
+`/mnt/mmcblk0p2/tce/slimserver/Cache/Plugins`, ports 8690 and 7121, an
+active bridge and the same installed engine version. It deploys the current
+working tree, including uncommitted changes. Use `install.sh` on the device
+for first installation or dependency changes.
+
+Playback will stop. The script checks the new bridge, backs up the old files
+to `/mnt/mmcblk0p2/tce/qobuz-backup-*/previous.tgz`, and restarts the bridge
+or LMS if plugin files changed. Existing preferences and `env.conf` are kept.
+On startup failure it attempts to restore the previous files. After startup
+it runs `pcp bu` and verifies the bridge files in `mydata.tgz`. A persistence
+failure leaves the new version running. Check the backup before rebooting.
 
 ## Installation on piCorePlayer
 
