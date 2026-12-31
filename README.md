@@ -43,6 +43,21 @@ The **Perl plugin** integrates with LMS to provide a settings UI and manages the
 
 ---
 
+## Gapless playback
+
+When Qobuz supplies the next item, the bridge adds one stream to the native
+LMS playlist. LMS can buffer it while the current track plays. The bridge
+updates Qobuz and the displayed metadata when LMS switches to that stream.
+
+For a listening test, turn off shuffle, repeat and crossfade in LMS. Choose
+two consecutive tracks from a continuous album with the same audio format.
+The second track should appear in the LMS queue before the first ends.
+Check that the transition occurs once and that the title and position change.
+
+The bridge skips preloading if LMS shuffle or repeat is active, another item
+is already queued, or the stream cannot be verified. Audible continuity
+depends on the player, buffering and any format changes between tracks.
+
 ## Requirements
 
 | Component | Version |
