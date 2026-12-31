@@ -8,9 +8,10 @@ wires the audio proxy to the LMS player.
 
 import asyncio
 import logging
+import os
 import signal
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
+from functools import partial
 from typing import Optional
 
 from qobuz_proxy.auth import QobuzAPIClient
@@ -28,14 +29,14 @@ from qobuz_proxy.playback import (
 )
 from qobuz_proxy.backends.dlna.proxy_server import AudioProxyServer
 from qobuz_proxy.backends.dlna.metadata_url_provider import MetadataServiceURLProvider
-from qobuz_proxy.backends import PlaybackState
-from qobuz_proxy.playback.state_reporter import PlaybackStateReport
+from qobuz_proxy.playback.play_reporter import PlayReporter
+from qobuz_proxy.playback.state_reporter import PlaybackStateReport, wire_playing_state
 from qobuz_proxy.config import Config, DeviceConfig, QobuzConfig, ServerConfig, LoggingConfig
 
-try:
+if __package__:
     from .lms_backend import LMSBackend  # package mode
-except ImportError:
-    from lms_backend import LMSBackend  # type: ignore[no-redef]  # script mode
+else:
+    from lms_backend import LMSBackend  # type: ignore[import-not-found,no-redef]  # script mode
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,10 @@ class LMSBridgeConfig:
 
     # Misc
     log_level: str = "info"
+
+
+def _dispatch(handle, msg_type, msg) -> None:
+    asyncio.create_task(handle(msg_type, msg))
 
 
 class LMSBridgeApp:
@@ -137,12 +142,14 @@ class LMSBridgeApp:
 
         await self._authenticate()
 
+        assert self._api_client is not None
         # 1. Create LMS backend and connect to the player
         self._backend = LMSBackend(
             lms_host=self._cfg.lms_host,
             lms_cli_port=self._cfg.lms_cli_port,
             player_mac=self._cfg.player_mac,
             name=self._cfg.device_name,
+            on_external_playback=self._on_external_playback,
         )
         if not await self._backend.connect():
             raise RuntimeError(
@@ -151,7 +158,7 @@ class LMSBridgeApp:
 
         # 2. Start the audio proxy server
         self._metadata_service = MetadataService(
-            api_client=self._api_client,  # type: ignore[arg-type]
+            api_client=self._api_client,
             max_quality=self._cfg.max_quality,
         )
         url_provider = MetadataServiceURLProvider(self._metadata_service)
@@ -172,6 +179,7 @@ class LMSBridgeApp:
             queue=self._queue,
             metadata_service=self._metadata_service,
             backend=self._backend,
+            play_reporter=PlayReporter(self._api_client),
         )
 
         # 4. Start discovery (mDNS + HTTP)
@@ -255,13 +263,22 @@ class LMSBridgeApp:
         if not await self._api_client.login_with_token(user_id=user_id, auth_token=auth_token):
             raise RuntimeError("Qobuz authentication failed — invalid credentials")
 
-        # Persist valid credentials for future runs
-        save_user_token(user_id=user_id, auth_token=auth_token, email="")
+        # The LMS plugin already persists its credentials in server preferences.
+        if not os.environ.get("QOBUZCONNECT_BRIDGE_DIR"):
+            save_user_token(user_id=user_id, auth_token=auth_token, email="")
         logger.info(f"Authenticated as Qobuz user {user_id}")
 
     # ------------------------------------------------------------------
     # App connection
     # ------------------------------------------------------------------
+
+    async def _on_external_playback(self) -> None:
+        if self._discovery:
+            self._discovery.clear_session()
+        if self._ws_manager:
+            self._ws_manager.release_external_playback()
+        if self._player:
+            await self._player.release_external_playback()
 
     def _on_app_connected(self, tokens: ConnectTokens) -> None:
         """Called by DiscoveryService when the Qobuz app provides JWT tokens."""
@@ -275,13 +292,16 @@ class LMSBridgeApp:
         async with self._ws_setup_lock:
             try:
                 if self._ws_manager is not None:
-                    self._ws_manager.set_tokens(tokens)
+                    self._ws_manager.set_tokens(tokens, activate=True)
+                    await self._ws_manager.start()
                     logger.info("Refreshed WebSocket tokens")
                     return
 
                 component_config = self._build_component_config()
                 self._ws_manager = WsManager(config=component_config)
-                self._ws_manager.set_tokens(tokens)
+                self._ws_manager.set_tokens(tokens, activate=True)
+                assert self._api_client is not None
+                self._ws_manager.set_token_refresher(self._api_client.get_ws_token)
                 self._ws_manager.set_max_audio_quality(self._cfg.max_quality)
 
                 self._queue_handler = QueueHandler(self._queue)
@@ -289,6 +309,8 @@ class LMSBridgeApp:
                     self._player,
                     on_quality_change=self._on_quality_change,
                 )
+                self._ws_manager.on_connected(self._playback_handler.note_connected)
+                self._ws_manager.on_disconnected(self._playback_handler.note_disconnected)
                 self._volume_handler = VolumeCommandHandler(self._player)
 
                 self._player.set_next_track_callbacks(
@@ -296,24 +318,16 @@ class LMSBridgeApp:
                     clear_callback=self._playback_handler.clear_next_track_info,
                 )
 
-                for msg_type in self._queue_handler.get_message_types():
-                    h = self._queue_handler
-                    self._ws_manager.register_handler(
-                        msg_type,
-                        lambda mt, msg, h=h: asyncio.create_task(h.handle_message(mt, msg)),
-                    )
-                for msg_type in self._playback_handler.get_message_types():
-                    h = self._playback_handler
-                    self._ws_manager.register_handler(
-                        msg_type,
-                        lambda mt, msg, h=h: asyncio.create_task(h.handle_message(mt, msg)),
-                    )
-                for msg_type in self._volume_handler.get_message_types():
-                    h = self._volume_handler
-                    self._ws_manager.register_handler(
-                        msg_type,
-                        lambda mt, msg, h=h: asyncio.create_task(h.handle_message(mt, msg)),
-                    )
+                self._player.set_next_track_request_callback(self._ws_manager.request_next_track)
+                self._playback_handler.set_on_next_track_changed(
+                    self._player.on_next_track_info_changed
+                )
+
+                for handler in (self._queue_handler, self._playback_handler, self._volume_handler):
+                    for msg_type in handler.get_message_types():
+                        self._ws_manager.register_handler(
+                            msg_type, partial(_dispatch, handler.handle_message)
+                        )
                 self._ws_manager.register_handler(1, self._handle_protocol_error)
 
                 self._state_reporter = StateReporter(
@@ -367,9 +381,7 @@ class LMSBridgeApp:
     async def _send_state_report(self, report: PlaybackStateReport) -> None:
         if not self._ws_manager:
             return
-        playing_state = report.playing_state
-        if playing_state in (PlaybackState.LOADING, PlaybackState.ERROR):
-            playing_state = PlaybackState.STOPPED
+        playing_state = wire_playing_state(report.playing_state)
         await self._ws_manager.send_state_update(
             playing_state=int(playing_state),
             buffer_state=int(report.buffer_state),

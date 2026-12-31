@@ -11,16 +11,11 @@ import argparse
 import asyncio
 import logging
 import os
-import sys
-from pathlib import Path  # used for sys.path manipulation
 
-# Make the bridge directory importable regardless of what the parent directory
-# is named (works both as "python3 -m bridge" and "python3 __main__.py").
-_bridge_dir = Path(__file__).parent
-if str(_bridge_dir) not in sys.path:
-    sys.path.insert(0, str(_bridge_dir))
-
-from lms_app import LMSBridgeApp, LMSBridgeConfig
+if __package__:
+    from .lms_app import LMSBridgeApp, LMSBridgeConfig
+else:
+    from lms_app import LMSBridgeApp, LMSBridgeConfig  # type: ignore[import-not-found,no-redef]
 
 
 def _parse_args() -> LMSBridgeConfig:

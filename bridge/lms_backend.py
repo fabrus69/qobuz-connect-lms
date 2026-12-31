@@ -10,13 +10,12 @@ import asyncio
 import logging
 import time
 import urllib.parse
-from typing import Optional, TYPE_CHECKING
+from typing import Awaitable, Callable, Optional, TYPE_CHECKING
 
 from qobuz_proxy.backends.base import AudioBackend
 from qobuz_proxy.backends.types import (
     BackendInfo,
     BackendTrackMetadata,
-    BufferStatus,
     PlaybackState,
 )
 
@@ -52,8 +51,10 @@ class LMSBackend(AudioBackend):
         lms_cli_port: int,
         player_mac: str,
         name: Optional[str] = None,
+        on_external_playback: Optional[Callable[[], Awaitable[None]]] = None,
     ) -> None:
         super().__init__(name=name or f"LMS ({player_mac})")
+        self._on_external_playback = on_external_playback
         self._lms_host = lms_host
         self._lms_cli_port = lms_cli_port
         self._player_mac = player_mac
@@ -68,6 +69,8 @@ class LMSBackend(AudioBackend):
         self._current_proxy_url: Optional[str] = None
         self._playback_started_at: float = 0.0
         self._duration_ms: int = 0
+        self._last_position_ms = 0
+        self._position_floor_ms = 0
 
     # =========================================================================
     # Proxy server wiring (same interface as DLNABackend)
@@ -108,7 +111,7 @@ class LMSBackend(AudioBackend):
                 pass
 
         try:
-            await self._player_cmd("stop")
+            await self.stop()
         except Exception:
             pass
 
@@ -126,7 +129,6 @@ class LMSBackend(AudioBackend):
     # =========================================================================
 
     async def play(self, url: str, metadata: BackendTrackMetadata) -> None:
-        self._duration_ms = metadata.duration_ms
 
         content_type = "audio/flac"
         if ".mp3" in url.lower() or "format=5" in url.lower():
@@ -141,29 +143,39 @@ class LMSBackend(AudioBackend):
             )
             logger.debug(f"Using proxy URL: {actual_url}")
 
-        self._current_proxy_url = actual_url
-        self._playback_started_at = time.monotonic()
-
         encoded_url = urllib.parse.quote(actual_url, safe="")
         encoded_title = urllib.parse.quote(metadata.title or "", safe="")
-        await self._player_cmd(f"playlist play {encoded_url} {encoded_title}")
+        if not await self._player_cmd(f"playlist play {encoded_url} {encoded_title}"):
+            raise ConnectionError("LMS did not acknowledge playback")
+        self._duration_ms = metadata.duration_ms
+        self._current_proxy_url = actual_url
+        self._last_position_ms = 0
+        self._position_floor_ms = 0
+        self._playback_started_at = time.monotonic()
 
         self._notify_state_change(PlaybackState.PLAYING)
         logger.info(f"Playing via LMS: {metadata.artist} - {metadata.title}")
 
-        asyncio.ensure_future(self._push_now_playing_delayed(metadata))
+        asyncio.create_task(self._push_now_playing_delayed(metadata, actual_url))
 
     async def pause(self) -> None:
+        if not self._current_proxy_url:
+            return
         await self._player_cmd("pause 1")
         self._notify_state_change(PlaybackState.PAUSED)
 
-    async def resume(self) -> None:
-        await self._player_cmd("pause 0")
+    async def resume(self) -> bool:
+        if not self._current_proxy_url or not await self._player_cmd("pause 0"):
+            return False
+        if self._parse_response(await self._player_cmd("mode ?"), "mode") != "play":
+            return False
         self._notify_state_change(PlaybackState.PLAYING)
+        return True
 
-    async def stop(self) -> None:
-        await self._player_cmd("stop")
-        self._current_proxy_url = None
+    async def stop(self, *, next_track_id: Optional[str] = None) -> None:
+        if self._current_proxy_url:
+            self._current_proxy_url = None
+            await self._player_cmd("stop")
         self._notify_state_change(PlaybackState.STOPPED)
 
     # =========================================================================
@@ -171,8 +183,52 @@ class LMSBackend(AudioBackend):
     # =========================================================================
 
     async def seek(self, position_ms: int) -> None:
+        if not self._current_proxy_url:
+            return
+        self._last_position_ms = position_ms
         seconds = position_ms / 1000.0
+        self._position_floor_ms = 0
+        age = time.monotonic() - self._playback_started_at
+        if self._playback_started_at and age < 8.0:
+            # Initial seek shortly after play — LMS may still be buffering;
+            # wait for playback to start, then pause/seek/resume for accuracy.
+            self._position_floor_ms = position_ms
+            await self._seek_after_buffer(seconds, self._current_proxy_url)
+        else:
+            await self._player_cmd(f"time {seconds:.3f}")
+
+    async def _seek_after_buffer(self, seconds: float, url: str) -> None:
+        """Wait for LMS to start playing, then pause/seek/resume to exact position."""
+        # Poll until LMS reports mode=play (up to 10 seconds)
+        for _ in range(20):
+            state = await self.get_state()
+            if self._current_proxy_url != url:
+                return
+            if state == PlaybackState.PLAYING:
+                break
+            await asyncio.sleep(0.5)
+        else:
+            logger.warning("Seek: timed out waiting for LMS playback — seeking anyway")
+            await self._player_cmd(f"time {seconds:.3f}")
+            return
+
+        # Pause, seek to exact position, resume
+        await self._player_cmd("pause 1")
+        for _ in range(10):
+            state = await self.get_state()
+            if self._current_proxy_url != url:
+                return
+            if state == PlaybackState.PAUSED:
+                break
+            await asyncio.sleep(0.2)
+
         await self._player_cmd(f"time {seconds:.3f}")
+        await asyncio.sleep(0.1)
+        if self._current_proxy_url != url:
+            return
+        await self._player_cmd("pause 0")
+        self._notify_state_change(PlaybackState.PLAYING)
+        logger.debug(f"Initial seek complete: playing from {seconds:.1f}s")
 
     async def get_position(self) -> int:
         response = await self._player_cmd("time ?")
@@ -180,10 +236,16 @@ class LMSBackend(AudioBackend):
         value = self._parse_response(response, "time")
         if value is not None:
             try:
-                return int(float(value) * 1000)
+                position = int(float(value) * 1000)
+                if position < self._position_floor_ms:
+                    return self._position_floor_ms
+                self._position_floor_ms = 0
+                if position > 0:
+                    self._last_position_ms = position
+                return position
             except ValueError:
                 pass
-        return 0
+        return self._position_floor_ms
 
     # =========================================================================
     # Volume
@@ -217,7 +279,9 @@ class LMSBackend(AudioBackend):
             return PlaybackState.PLAYING
         if mode == "pause":
             return PlaybackState.PAUSED
-        return PlaybackState.STOPPED
+        if mode == "stop":
+            return PlaybackState.STOPPED
+        return self._state
 
     # =========================================================================
     # Gapless (optional)
@@ -279,17 +343,19 @@ class LMSBackend(AudioBackend):
         parts = decoded.split()
         # Skip player MAC and command keywords
         skip = 1 + len(keywords)  # 1 for MAC
-        if len(parts) <= skip:
+        if len(parts) <= skip or parts[1:skip] != list(keywords):
             return None
-        return parts[skip]
+        return " ".join(parts[skip:])
 
-    async def _push_now_playing_delayed(self, metadata: "BackendTrackMetadata") -> None:
+    async def _push_now_playing_delayed(self, metadata: BackendTrackMetadata, url: str) -> None:
         """Wait briefly for LMS to register the new stream, then push full metadata."""
         await asyncio.sleep(1.5)
-        await self._push_now_playing(metadata)
+        if url == self._current_proxy_url:
+            await self._push_now_playing(metadata)
 
     async def _push_now_playing(self, metadata: "BackendTrackMetadata") -> None:
         """Send track metadata to LMS via the qobuzconnect nowplaying CLI command."""
+
         def q(s: str) -> str:
             return urllib.parse.quote(s or "", safe="")
 
@@ -303,21 +369,42 @@ class LMSBackend(AudioBackend):
         await self._player_cmd(cmd)
         logger.debug(f"Pushed metadata to LMS: {metadata.artist} - {metadata.title}")
 
+    async def _poll_once(self) -> None:
+        url = self._current_proxy_url
+        if not url:
+            return
+        state = await self.get_state()
+        if (
+            state == PlaybackState.PLAYING
+            and time.monotonic() - self._playback_started_at >= PLAY_GRACE_SECONDS
+        ):
+            path = self._parse_response(await self._player_cmd("path ?"), "path")
+            if path and path != "?" and path != url and url == self._current_proxy_url:
+                self._current_proxy_url = None
+                self._notify_state_change(PlaybackState.STOPPED)
+                if self._on_external_playback:
+                    await self._on_external_playback()
+                return
+        if url != self._current_proxy_url or state == self._state:
+            return
+        if state == PlaybackState.STOPPED:
+            if time.monotonic() - self._playback_started_at < PLAY_GRACE_SECONDS:
+                return
+            self._current_proxy_url = None
+            natural_end = self._state == PlaybackState.PLAYING and (
+                not self._duration_ms or self._last_position_ms >= self._duration_ms - 3000
+            )
+            if natural_end:
+                self._notify_track_ended()
+            else:
+                self._notify_playback_interrupted(self._last_position_ms)
+        self._notify_state_change(state)
+
     async def _poll_state_loop(self) -> None:
-        """Periodically poll LMS for player state and emit track-ended events."""
         while self._is_connected:
             try:
                 await asyncio.sleep(POLL_INTERVAL_SECONDS)
-                state = await self.get_state()
-
-                if state != self._state:
-                    if state == PlaybackState.STOPPED and self._state == PlaybackState.PLAYING:
-                        elapsed = time.monotonic() - self._playback_started_at
-                        if elapsed > PLAY_GRACE_SECONDS and self._current_proxy_url:
-                            logger.debug("LMS player reached end of track")
-                            self._notify_track_ended()
-                    self._notify_state_change(state)
-
+                await self._poll_once()
             except asyncio.CancelledError:
                 break
             except Exception as e:

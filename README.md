@@ -50,7 +50,7 @@ The **Perl plugin** integrates with LMS to provide a settings UI and manages the
 | LMS / Lyrion Music Server | 8.x or 9.x |
 | Python | 3.10+ |
 | piCorePlayer | 8.x (or any Linux running LMS) |
-| qobuz-proxy Python package | ≥ 1.0.0 (from parent directory) |
+| qobuz-proxy Python package | 1.9.0 (bundled, [upstream](https://github.com/fabrus69/qobuz-proxy/tree/1f2951c)) |
 
 ---
 
@@ -63,12 +63,12 @@ ssh tc@picoreplayer.local
 # 2. Install Python 3 if not already present
 tce-load -wi python3.tcz python3-pip.tcz
 
-# 3. Clone or copy the qobuz-proxy repository to the player
+# 3. Clone or copy the qobuz-connect-lms repository to the player
 #    (or use scp from your workstation)
-scp -r /path/to/qobuz-proxy tc@picoreplayer.local:/home/tc/
+scp -r /path/to/qobuz-connect-lms tc@picoreplayer.local:/home/tc/
 
 # 4. Run the installer as root
-cd /home/tc/qobuz-proxy/lms-plugin
+cd /home/tc/qobuz-connect-lms
 sudo sh install.sh
 
 # 5. Restart LMS
@@ -92,7 +92,7 @@ sudo service lms restart
 The bridge can run standalone without the Perl plugin:
 
 ```sh
-# From the lms-plugin directory, with qobuz-proxy installed
+# From the repository root, with dependencies installed
 python3 -m bridge \
   --user-id YOUR_USER_ID \
   --auth-token YOUR_AUTH_TOKEN \
@@ -188,7 +188,7 @@ hardware supports up to 24/96; the Touch and later models support 24/192.
 - Check bridge log: `tail -f /tmp/qobuzconnect-bridge.log`
 
 **Bridge not starting**
-- Confirm Python 3 and qobuz-proxy are installed: `python3 -c "import qobuz_proxy"`
+- Confirm Python 3 and qobuz-proxy are installed: `PYTHONPATH=/opt/qobuz-bridge/lib python3 -c "import qobuz_proxy"`
 - Check LMS log for Perl errors
 - Try running the bridge manually (see "Manual usage" above)
 

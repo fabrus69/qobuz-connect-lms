@@ -106,8 +106,8 @@ cat > "$BRIDGE_DIR/run_bridge.sh" << 'EOF'
 #!/usr/bin/env sh
 # Wrapper invoked by the Perl plugin; sets PYTHONPATH then launches bridge.
 BRIDGE_DIR="$(dirname "$0")"
-cd "$BRIDGE_DIR/.."
-exec python3 -m bridge "$@"
+export PYTHONPATH="$BRIDGE_DIR/lib${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 "$BRIDGE_DIR/__main__.py" "$@"
 EOF
 chmod +x "$BRIDGE_DIR/run_bridge.sh"
 
