@@ -23,7 +23,12 @@ SERVICE = "/usr/local/etc/init.d/slimserver"
 
 
 def package():
-    files = [Path(__file__).resolve(), ROOT / "pyproject.toml"]
+    files = [
+        Path(__file__).resolve(),
+        ROOT / "pyproject.toml",
+        ROOT / "CREDITS.md",
+        ROOT / "LICENSE",
+    ]
     for folder in ("bridge", "qobuz_proxy", "Plugins/QobuzConnect"):
         for path in (ROOT / folder).rglob("*"):
             if not path.is_file() or path.is_symlink() or path.name.startswith("."):
@@ -108,6 +113,8 @@ def deploy():
     if not (BRIDGE / "lib" / f"qobuz_proxy-{version}.dist-info").is_dir():
         raise RuntimeError("Versione del motore diversa: usare install.sh per le dipendenze")
     src = ROOT / "Plugins/QobuzConnect"
+    for notice in ("CREDITS.md", "LICENSE"):
+        shutil.copy2(ROOT / notice, src / notice)
     changes = [
         p.relative_to(src)
         for p in src.rglob("*")
@@ -179,7 +186,11 @@ def deploy():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", nargs="?", default="tc@192.168.1.99")
+    local_target = ROOT / ".raspberry-target"
+    default = (
+        local_target.read_text().strip() if local_target.is_file() else "tc@picoreplayer.local"
+    )
+    parser.add_argument("target", nargs="?", default=default)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", args.target):
         parser.error("Usare utente@host")

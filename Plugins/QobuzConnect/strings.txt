@@ -20,7 +20,7 @@ PLUGIN_QOBUZCONNECT_PASSWORD
 	EN	Password
 
 PLUGIN_QOBUZCONNECT_PASSWORD_DESC
-	EN	Leave blank to keep the current password.
+	EN	Leave blank to keep the current session. Sign in again if the token expires.
 
 PLUGIN_QOBUZCONNECT_LOGGED_IN_AS
 	EN	Logged in as %s

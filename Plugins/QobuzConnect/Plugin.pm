@@ -103,6 +103,11 @@ sub initPlugin {
         $class->login_qobuz();
     }
 
+    # Clear the legacy password once this installation has a usable token.
+    if ($prefs->get('auth_token') && $prefs->get('password')) {
+        $prefs->set('password', '');
+    }
+
     # Start the bridge after a short delay so LMS finishes its own init first
     Slim::Utils::Timers::setTimer($class, Time::HiRes::time() + 5, \&_start_bridge);
 
@@ -371,7 +376,7 @@ sub login_qobuz {
     }
 
     $prefs->set('email',        $email);
-    $prefs->set('password',     $password);
+    $prefs->set('password',     '');  # Persist the token only.
     $prefs->set('user_id',      $user_id);
     $prefs->set('auth_token',   $auth_token);
     $prefs->set('display_name', $name);

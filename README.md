@@ -1,34 +1,38 @@
-# Qobuz Connect — LMS Plugin
+# Qobuz Connect for piCorePlayer and LMS
 
-A plugin for [Logitech Media Server](https://lyrion.org/) (LMS / Lyrion Music Server) that makes any Squeezebox player appear as a **Qobuz Connect** device in the official Qobuz app.
+Choose a Squeezebox or Squeezelite player in the Qobuz app and control it
+from your phone or desktop. The plugin runs on the Raspberry Pi hosting
+[Lyrion Music Server](https://lyrion.org/) (LMS).
 
-Control playback directly from the Qobuz iOS/Android/desktop app, exactly as you would with a Sonos or HEOS speaker.
+[Guida in italiano](RELEASE.it.md) · **[Install on piCorePlayer](#installation-on-picoreplayer)** ·
+[Update an existing installation](#update-an-existing-picoreplayer-installation-from-your-computer) ·
+[Troubleshooting](#troubleshooting)
 
----
+| Component | Author | Version |
+|---|---|---|
+| [QobuzProxy engine](https://github.com/leolobato/qobuz-proxy) | [Leo Lobato](https://github.com/leolobato) | 1.9.0 |
+| [Python bridge](bridge/) and [Perl plugin for LMS](Plugins/QobuzConnect/) | [Fabrizio Balducci](https://github.com/fabrus69) | 1.0.0 |
+
+The integration adds LMS player selection, native queueing for gapless
+playback and transfer from your phone at the current track position.
+It requires a Qobuz account with streaming access and one configured LMS player.
+
+This is an independent community project. It is not affiliated with Qobuz,
+piCorePlayer or Lyrion Music Server. See [credits](CREDITS.md) and the
+[MIT license](LICENSE).
 
 ## How it works
 
-```
-Qobuz app
-    │  Qobuz Connect protocol (mDNS + WebSocket + protobuf)
-    ▼
-[LMS Plugin / Perl]  ──── manages lifecycle ────►  [Python Bridge]
-                                                         │
-                                         ┌───────────────┴──────────────────┐
-                                         │  qobuz_proxy core               │
-                                         │  ┌──────────────┐               │
-                                         │  │ LMS Backend  │               │
-                                         │  │  (CLI :9090) │               │
-                                         │  └──────┬───────┘               │
-                                         │         │ LMS CLI commands       │
-                                         │  ┌──────▼───────┐               │
-                                         │  │ Audio Proxy  │               │
-                                         │  │  (:7121)     │               │
-                                         │  └──────┬───────┘               │
-                                         └─────────┼───────────────────────┘
-                                                   │ HTTP stream
-                                                   ▼
-                                           LMS → Squeezebox player
+```text
+Qobuz app ── Qobuz Connect ── QobuzProxy 1.9.0
+                                      │
+LMS Perl plugin ── manages ── Python LMS bridge
+                                      │
+                         CLI commands and HTTP audio
+                                      │
+                             Lyrion Music Server
+                                      │
+                           Squeezebox / Squeezelite
 ```
 
 The **Python bridge** is a standalone process that:
@@ -88,20 +92,20 @@ depends on the player, buffering and any format changes between tracks.
 | LMS / Lyrion Music Server | 8.x or 9.x |
 | Python | 3.10+ |
 | piCorePlayer | 8.x (or any Linux running LMS) |
-| qobuz-proxy Python package | 1.9.0 (bundled, [upstream](https://github.com/fabrus69/qobuz-proxy/tree/1f2951c)) |
+| qobuz-proxy Python package | 1.9.0 (bundled, [upstream](https://github.com/leolobato/qobuz-proxy)) |
 
 ---
 
 ## Update an existing piCorePlayer installation from your computer
 
-From the repository root, run the following command. The default SSH target
-is `tc@192.168.1.99`. To select another host, pass `tc@hostname` as an argument.
+Run the updater from the extracted directory on your computer. Replace the
+hostname with the address of your Raspberry Pi.
 
 ```sh
-./install-raspberry.py
+./install-raspberry.py tc@picoreplayer.local
 ```
 
-The script uses Python 3, OpenSSH, an existing trusted host key and SSH key
+The script uses Python 3.10+, OpenSSH, an existing trusted host key and SSH key
 authentication. The remote user needs passwordless sudo. It targets the
 standard installation in `/opt/qobuz-bridge` with LMS plugins under
 `/mnt/mmcblk0p2/tce/slimserver/Cache/Plugins`, ports 8690 and 7121, an
@@ -118,34 +122,48 @@ failure leaves the new version running. Check the backup before rebooting.
 
 ## Installation on piCorePlayer
 
-```sh
-# 1. SSH into your piCorePlayer
-ssh tc@picoreplayer.local
+This release includes the Perl plugin, the Python bridge and QobuzProxy.
+Install the complete package on the Raspberry Pi running LMS. The LMS
+plugin manager alone cannot install the Python dependencies.
 
-# 2. Install Python 3 if not already present
-tce-load -wi python3.tcz python3-pip.tcz
+1. Download the archive and its `.sha256` file to the same directory.
+   Run `shasum -a 256 -c qobuz-connect-lms-1.0.0.tar.gz.sha256` on macOS or
+   `sha256sum -c qobuz-connect-lms-1.0.0.tar.gz.sha256` on Linux. Stop if the
+   checksum does not match. Replace the hostname below
+   if your player uses another name. From the download directory, run
 
-# 3. Clone or copy the qobuz-connect-lms repository to the player
-#    (or use scp from your workstation)
-scp -r /path/to/qobuz-connect-lms tc@picoreplayer.local:/home/tc/
+   ```sh
+   scp qobuz-connect-lms-1.0.0.tar.gz tc@picoreplayer.local:/tmp/
+   ssh tc@picoreplayer.local
+   ```
 
-# 4. Run the installer as root
-cd /home/tc/qobuz-connect-lms
-sudo sh install.sh
+2. On piCorePlayer, install Python and pip if needed. Extract the archive and
+   install the plugin. The installer uses pip to download dependencies.
 
-# 5. Restart LMS
-sudo service lms restart
-```
+   ```sh
+   tce-load -wi python3.tcz python3-pip.tcz
+   cd /tmp
+   tar xzf qobuz-connect-lms-1.0.0.tar.gz
+   cd qobuz-connect-lms-1.0.0
+   sudo sh install.sh
+   ```
 
-### Post-install
+   If LMS uses a custom plugin directory, pass `--lms-dir /path/to/Plugins`.
+   Confirm that the piCorePlayer backup succeeds before rebooting.
 
-1. Open LMS web UI → **Settings → Plugins → Qobuz Connect**
-2. Fill in:
-   - **Qobuz User ID** and **Auth Token** (from the Qobuz desktop app or API)
-   - **Squeezebox Player** — select the target player from the dropdown
-   - **Device Name** — how it will appear in the Qobuz app
-3. Click **Save** — the bridge starts automatically
-4. Open the Qobuz app → Connect → your device should appear
+3. Restart LMS from the piCorePlayer LMS page. Open **Settings → Plugins →
+   Qobuz Connect** in LMS. Enter your Qobuz email and password, select the
+   Squeezebox player, choose a device name and save.
+4. Open the Qobuz app on the same local network and select that device from
+   the Connect menu. To verify playback, start a track and try pause and resume.
+
+Use a trusted local network. LMS stores the account email, user ID and session
+token in its preferences. Protect the LMS settings and backups. Sign in again
+if the session expires. Never include tokens or unredacted logs in issues.
+
+To uninstall, stop LMS and run `sudo sh uninstall.sh` from the extracted
+directory, then start LMS again. This removes the dedicated bridge and plugin
+directories. LMS preferences and older backups may still contain account data.
 
 ---
 
@@ -237,8 +255,8 @@ Qobuz quality levels:
 | 7 | FLAC 24-bit / 96 kHz |
 | 27 | FLAC 24-bit / 192 kHz |
 
-Choose based on your network bandwidth and DAC capability. Most Squeezebox
-hardware supports up to 24/96; the Touch and later models support 24/192.
+Choose a format supported by your player, DAC and network. LMS transcoding
+settings can affect the actual output format.
 
 ---
 

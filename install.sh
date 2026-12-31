@@ -13,8 +13,7 @@
 #   2. Installs the qobuz-proxy Python package (and its dependencies)
 #   3. Copies the bridge code to BRIDGE_DIR
 #   4. Copies the Perl plugin to the LMS Plugins directory
-#   5. Writes a systemd-compatible startup script (piCorePlayer uses sysvinit;
-#      we write a /etc/init.d script and a pcp startup hook instead)
+#   5. Saves the bridge with piCorePlayer backup. LMS launches the bridge.
 #   6. Prints post-install instructions
 # ---------------------------------------------------------------------------
 set -e
@@ -42,8 +41,15 @@ done
 # Detect LMS Plugins directory
 # ---------------------------------------------------------------------------
 if [ -z "$LMS_PLUGIN_DIR" ]; then
+    # Prefer the persistent cache, including on first install with no Plugins directory.
+    if [ -d /mnt/mmcblk0p2/tce/slimserver/Cache ]; then
+        LMS_PLUGIN_DIR=/mnt/mmcblk0p2/tce/slimserver/Cache/Plugins
+    fi
+fi
+if [ -z "$LMS_PLUGIN_DIR" ]; then
     # Common piCorePlayer locations
     for candidate in \
+        /usr/local/slimserver/Cache/Plugins \
         /usr/local/slimserver/Plugins \
         /opt/slimserver/Plugins \
         /home/tc/.lms/Plugins \
@@ -76,12 +82,16 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! command -v pip3 >/dev/null 2>&1 && ! python3 -m pip --version >/dev/null 2>&1; then
+if ! python3 -m pip --version >/dev/null 2>&1; then
     echo "ERROR: pip3 not found. On piCorePlayer install it via:"
     echo "  tce-load -wi python3-pip.tcz"
     exit 1
 fi
 
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || {
+    echo "ERROR: Python 3.10 or later is required."
+    exit 1
+}
 PIP="python3 -m pip"
 
 # ---------------------------------------------------------------------------
@@ -97,7 +107,7 @@ $PIP install --quiet --upgrade --target "$BRIDGE_DIR/lib" "$REPO_ROOT"
 # ---------------------------------------------------------------------------
 echo ">>> Copying bridge to $BRIDGE_DIR..."
 mkdir -p "$BRIDGE_DIR"
-cp -r "$BRIDGE_SRC"/. "$BRIDGE_DIR/"
+cp "$BRIDGE_SRC"/*.py "$BRIDGE_DIR/"
 chmod +x "$BRIDGE_DIR/__main__.py"
 
 # Write a small launcher script so the plugin can call "python3 -m bridge"
@@ -117,6 +127,7 @@ chmod +x "$BRIDGE_DIR/run_bridge.sh"
 DEST_PLUGIN="$LMS_PLUGIN_DIR/QobuzConnect"
 echo ">>> Installing Perl plugin to $DEST_PLUGIN..."
 mkdir -p "$DEST_PLUGIN"
+cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/CREDITS.md" "$DEST_PLUGIN/"
 cp "$PLUGIN_SRC/Plugin.pm"   "$DEST_PLUGIN/"
 cp "$PLUGIN_SRC/Settings.pm" "$DEST_PLUGIN/"
 cp "$PLUGIN_SRC/install.xml"        "$DEST_PLUGIN/"
@@ -150,10 +161,10 @@ echo ""
 echo "=== Installation complete ==="
 echo ""
 echo "Next steps:"
-echo "  1. Restart LMS:  sudo service lms restart  (or reboot)"
+echo "  1. Restart LMS:  use the piCorePlayer LMS page"
 echo "  2. Open LMS web UI → Settings → Plugins → Qobuz Connect"
 echo "  3. Enter your Qobuz credentials, select the target player, and save"
 echo "  4. The bridge will start automatically and your Squeezebox will appear"
 echo "     as a Qobuz Connect device in the Qobuz app"
 echo ""
-echo "Bridge log: \$(pcp logdir 2>/dev/null || echo '/var/log')/qobuzconnect-bridge.log"
+echo "Bridge log: qobuzconnect-bridge.log in the LMS log directory"

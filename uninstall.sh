@@ -29,11 +29,12 @@ done
 # ---------------------------------------------------------------------------
 if [ -z "$LMS_PLUGIN_DIR" ]; then
     for candidate in \
+        /mnt/mmcblk0p2/tce/slimserver/Cache/Plugins \
+        /usr/local/slimserver/Cache/Plugins \
         /usr/local/slimserver/Plugins \
         /opt/slimserver/Plugins \
         /home/tc/.lms/Plugins \
-        /mnt/mmcblk0p2/slimserver/Plugins \
-        /mnt/mmcblk0p2/tce/slimserver/Cache/Plugins
+        /mnt/mmcblk0p2/slimserver/Plugins
     do
         if [ -d "$candidate/QobuzConnect" ]; then
             LMS_PLUGIN_DIR="$candidate"
@@ -45,6 +46,11 @@ fi
 if [ -z "$LMS_PLUGIN_DIR" ]; then
     echo "ERROR: Could not auto-detect LMS Plugins directory."
     echo "       Pass it explicitly: sh uninstall.sh --lms-dir /path/to/Plugins"
+    exit 1
+fi
+
+if [ ! -f "$BRIDGE_DIR/lms_backend.py" ] || [ ! -f "$LMS_PLUGIN_DIR/QobuzConnect/Plugin.pm" ]; then
+    echo "ERROR: expected Qobuz Connect bridge and plugin files were not found."
     exit 1
 fi
 
@@ -75,17 +81,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 3. Uninstall qobuz-proxy Python package
-# ---------------------------------------------------------------------------
-if command -v python3 >/dev/null 2>&1 && python3 -m pip show qobuz-proxy >/dev/null 2>&1; then
-    echo ">>> Uninstalling qobuz-proxy Python package..."
-    python3 -m pip uninstall -y qobuz-proxy
-else
-    echo ">>> qobuz-proxy not installed, skipping."
-fi
-
-# ---------------------------------------------------------------------------
-# 4. piCorePlayer backup
+# 3. piCorePlayer backup
 # ---------------------------------------------------------------------------
 if command -v pcp >/dev/null 2>&1 || [ -f /usr/local/bin/pcp ]; then
     echo ""
@@ -100,4 +96,4 @@ echo ""
 echo "=== Uninstallation complete ==="
 echo ""
 echo "Next steps:"
-echo "  1. Restart LMS:  sudo service lms restart  (or reboot)"
+echo "  1. Restart LMS:  use the piCorePlayer LMS page"
