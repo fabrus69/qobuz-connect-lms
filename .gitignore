@@ -42,3 +42,6 @@ Plugins/QobuzConnect/env.conf
 
 # Local updater target
 .raspberry-target
+
+# Local release checklist
+/PUBBLICAZIONE.md
