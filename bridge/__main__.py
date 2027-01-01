@@ -9,8 +9,10 @@ All options can also be set via environment variables (see --help).
 
 import argparse
 import asyncio
+import json
 import logging
 import os
+import sys
 
 if __package__:
     from .lms_app import LMSBridgeApp, LMSBridgeConfig
@@ -131,6 +133,20 @@ def _configure_logging(level: str) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--lms-oauth"]:
+        from qobuz_proxy.auth.oauth import exchange_code
+
+        # The LMS parent owns the pipes. Never log the callback or the response.
+        code = sys.stdin.readline(2050).strip()
+        if not code or len(code) > 2048:
+            raise SystemExit(1)
+        try:
+            credentials = asyncio.run(exchange_code(code))
+        except Exception:
+            raise SystemExit(1) from None
+        print(json.dumps(credentials))
+        return
+
     cfg = _parse_args()
     _configure_logging(cfg.log_level)
 

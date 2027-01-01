@@ -19,7 +19,6 @@ sub page {
 
 sub prefs {
 	return ($prefs, qw(
-		email
 		device_name
 		player_mac
 		max_quality
@@ -33,20 +32,17 @@ sub handler {
 	my ($class, $client, $params, $callback, @args) = @_;
 
 	if ($params->{saveSettings}) {
-		my $password = $params->{pref_password} // '';
-		if ($password) {
-			my $email  = $params->{pref_email} // $prefs->get('email') // '';
-			my $result = Plugins::QobuzConnect::Plugin->login_qobuz($email, $password);
-			if ($result->{ok}) {
-				$params->{login_ok}           = 1;
-				$params->{login_display_name} = $result->{display_name};
-			} else {
-				$params->{login_error} = $result->{error};
-			}
+		if ($params->{oauth_state}) {
+			Plugins::QobuzConnect::Plugin->start_oauth($params->{oauth_state}, $params->{oauth_code});
+		} else {
+			# Allow SUPER::handler to persist the player before restarting.
+			Slim::Utils::Timers::setTimer('Plugins::QobuzConnect::Plugin',
+				Time::HiRes::time() + 0.1, \&Plugins::QobuzConnect::Plugin::restart_bridge);
 		}
-		Plugins::QobuzConnect::Plugin->restart_bridge();
 	}
 
+	$params->{oauth_state_new} = Plugins::QobuzConnect::Plugin::oauth_nonce();
+	$params->{oauth_status} = Plugins::QobuzConnect::Plugin::oauth_status();
 	my $status = Plugins::QobuzConnect::Plugin->bridge_status();
 	$params->{bridge_running} = $status->{running} ? 1 : 0;
 	$params->{bridge_pid}     = $status->{pid} || '';

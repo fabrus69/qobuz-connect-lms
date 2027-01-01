@@ -6,7 +6,7 @@
 	<defaultState>enabled</defaultState>
 	<creator>Fabrizio Balducci — LMS integration. QobuzProxy by Leo Lobato (@leolobato)</creator>
 	<optionsURL>plugins/QobuzConnect/settings/basic.html</optionsURL>
-	<version>1.0.0</version>
+	<version>1.0.3</version>
 	<type>2</type>
 	<targetApplication>
 		<id>SqueezeCenter</id>

@@ -83,6 +83,7 @@ qobuz_proxy/webui/static/app.js
 qobuz_proxy/webui/static/index.html
 qobuz_proxy/webui/static/style.css
 scripts/build-release.py
+scripts/lms-bootstrap.py
 scripts/release-files.txt
 tests/__init__.py
 tests/auth/__init__.py

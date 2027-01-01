@@ -3,34 +3,66 @@
 [% WRAPPER settingSection %]
 
 	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_ACCOUNT" desc="PLUGIN_QOBUZCONNECT_ACCOUNT_DESC" %]
-		[% IF login_error %]
-		<p style="color:#c62828;font-weight:bold">[% "PLUGIN_QOBUZCONNECT_LOGIN_ERROR" | string(login_error) %]</p>
-		[% ELSIF login_ok %]
-		<p style="color:#2e7d32;font-weight:bold">[% "PLUGIN_QOBUZCONNECT_LOGIN_OK" | string(login_display_name) %]</p>
-		[% ELSIF qobuz_logged_in %]
-		<p style="color:#2e7d32">[% "PLUGIN_QOBUZCONNECT_LOGGED_IN_AS" | string(qobuz_display_name) %]</p>
-		[% ELSE %]
-		<p style="color:#888">[% "PLUGIN_QOBUZCONNECT_NOT_LOGGED_IN" | string %]</p>
+		[% IF qobuz_logged_in %]
+		<p style="color:#2e7d32">[% "PLUGIN_QOBUZCONNECT_LOGGED_IN_AS" | string(qobuz_display_name) | html %]</p>
 		[% END %]
-		<table>
-			<tr>
-				<td>[% "PLUGIN_QOBUZCONNECT_EMAIL" | string %][% "COLON" | string %]</td>
-				<td><input type="email" class="stdedit" name="pref_email" id="email"
-					value="[% prefs.email | html %]" size="30" /></td>
-			</tr>
-			<tr>
-				<td>[% "PLUGIN_QOBUZCONNECT_PASSWORD" | string %][% "COLON" | string %]</td>
-				<td><input type="password" class="stdedit" name="pref_password" id="password"
-					value="" [% IF prefs.email %]placeholder="••••••••"[% END %] size="30" /></td>
-				<td class="hint">[% "PLUGIN_QOBUZCONNECT_PASSWORD_DESC" | string %]</td>
-			</tr>
-		</table>
+		[% IF oauth_status == 'pending' %]
+		<p>[% "PLUGIN_QOBUZCONNECT_WAIT" | string %]</p>
+		<script>setTimeout(function () { location.replace(location.pathname); }, 3000);</script>
+		[% ELSIF oauth_status == 'setup_error' %]
+		<p role="alert">[% "PLUGIN_QOBUZCONNECT_SETUP_ERROR" | string %]</p>
+		[% ELSE %]
+		[% IF oauth_status == 'error' %]
+		<p role="alert">[% "PLUGIN_QOBUZCONNECT_LOGIN_ERROR" | string %]</p>
+		[% END %]
+		<button type="button" class="stdclick" id="qcLogin">[% "PLUGIN_QOBUZCONNECT_LOGIN" | string %]</button>
+		<span id="qcMessage" role="status"></span>
+		<script>
+		(function () {
+			const button = document.getElementById('qcLogin');
+			const form = button.form;
+			const state = '[% oauth_state_new %]';
+			const message = document.getElementById('qcMessage');
+			let channel;
+			button.onclick = function () {
+				if (!form.elements.pref_player_mac.value) {
+					form.elements.pref_player_mac.focus();
+					message.textContent = '[% "PLUGIN_QOBUZCONNECT_SELECT_FIRST" | string %]';
+					return;
+				}
+				if (channel) channel.close();
+				channel = new BroadcastChannel('qobuz-' + state);
+				channel.onmessage = function (event) {
+					channel.postMessage('received');
+					channel.close();
+					if (!event.data) {
+						message.textContent = '[% "PLUGIN_QOBUZCONNECT_LOGIN_ERROR" | string %]';
+						return;
+					}
+					for (const [name, value] of [['oauth_state', state], ['oauth_code', event.data], ['saveSettings', '1']]) {
+						const input = document.createElement('input');
+						input.type = 'hidden';
+						input.name = name;
+						input.value = value;
+						form.appendChild(input);
+					}
+					button.disabled = true;
+					form.submit();
+				};
+				const callback = location.origin + '/plugins/QobuzConnect/oauth/' + state + '.html';
+				const url = 'https://www.qobuz.com/signin/oauth?ext_app_id=304027809&redirect_url=' + encodeURIComponent(callback);
+				window.open(url, '_blank', 'noopener,noreferrer');
+				message.textContent = '[% "PLUGIN_QOBUZCONNECT_BROWSER" | string %]';
+			};
+		})();
+		</script>
+		[% END %]
 	[% END %]
 
 	[% WRAPPER settingGroup title="PLUGIN_QOBUZCONNECT_PLAYER" desc="PLUGIN_QOBUZCONNECT_PLAYER_DESC" %]
 		[% IF lms_players.size %]
 		<select class="stdedit" name="pref_player_mac" id="player_mac">
-			<option value="">— [% "PLUGIN_QOBUZCONNECT_PLAYER_SELECT" | string %] —</option>
+			<option value="">&mdash; [% "PLUGIN_QOBUZCONNECT_PLAYER_SELECT" | string %] &mdash;</option>
 			[% FOREACH p IN lms_players %]
 			<option value="[% p.mac | html %]"
 				[% IF prefs.player_mac == p.mac %]selected[% END %]>
@@ -102,8 +134,8 @@
 
 [% END %]
 
-<p>Qobuz Connect for LMS 1.0.0 · Bridge and plugin by
-<a href="https://github.com/fabrus69">Fabrizio Balducci</a> ·
+<p>Qobuz Connect for LMS 1.0.3 &middot; Bridge and plugin by
+<a href="https://github.com/fabrus69">Fabrizio Balducci</a> &middot;
 <a href="https://github.com/leolobato/qobuz-proxy">QobuzProxy 1.9.0</a>
 by Leo Lobato (@leolobato)</p>
 

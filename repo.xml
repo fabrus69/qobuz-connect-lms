@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<extensions>
+    <details>
+        <title lang="IT">Repository Qobuz Connect</title>
+        <title lang="EN">Qobuz Connect Repository</title>
+    </details>
+    <plugins>
+        <plugin name="QobuzConnect" version="1.0.3" target="unix" minTarget="7.9.0" maxTarget="*" sha="1e775e210ce74d66b5d5709e2d6251c8708a4509" url="https://github.com/fabrus69/qobuz-connect-lms/releases/download/v1.0.3/QobuzConnect-v1.0.3.zip" category="musicservices" creator="Fabrizio Balducci — LMS integration. QobuzProxy by Leo Lobato (@leolobato)">
+            <title lang="IT">Qobuz Connect</title>
+            <desc lang="IT">Bridge incluso. Richiede Python 3.10+, pip e accesso a Internet.</desc>
+            <title lang="EN">Qobuz Connect</title>
+            <desc lang="EN">Bridge included. Requires Python 3.10+, pip and internet access.</desc>
+        </plugin>
+    </plugins>
+</extensions>

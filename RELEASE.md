@@ -1,4 +1,4 @@
-# Qobuz Connect for piCorePlayer and LMS 1.0.0
+# Qobuz Connect for piCorePlayer and LMS 1.0.3
 
 Play music from the Qobuz app on a Squeezebox or Squeezelite player managed by
 Lyrion Music Server. Select your player in the plugin settings, give it a name
@@ -12,11 +12,27 @@ The archive includes the original MIT license and detailed credits.
 - Queue the next track in LMS for gapless playback on compatible players.
 - Control playback, quality and volume and view track information in LMS.
 
-Download **qobuz-connect-lms-1.0.0.tar.gz** and follow the piCorePlayer
-installation section in the included README. A matching SHA-256 checksum
-is provided. Installation requires SSH, Python 3.10+, pip and internet access
-on the LMS host. This package uses a shell installer. It cannot be installed
-by adding a repository URL to the LMS plugin manager.
+## What changed in 1.0.3
+
+The settings page now displays the player selector and credit separators
+correctly. Versioned ZIP timestamps help LMS refresh cached templates.
+This release includes OAuth sign-in and automatic Python setup on piCorePlayer.
+
+## Installation
+
+See the [English instructions](https://github.com/fabrus69/qobuz-connect-lms/blob/v1.0.3/README.md#install-with-lms)
+or the [Italian guide](https://github.com/fabrus69/qobuz-connect-lms/blob/v1.0.3/RELEASE.it.md).
+
+- **Private LMS installation** — Download `repo-local.xml`, `QobuzConnect-v1.0.3.zip`
+  and its SHA-256 file. Serve the index and ZIP together on the LMS host as
+  described in the guide. The local index uses port 8766.
+- **Existing LMS installation** — Apply the update in Settings → Plugins.
+  Restart LMS and wait for Python setup to finish before signing in.
+- **External bridge via SSH** — Download `qobuz-connect-lms-1.0.3.tar.gz` and
+  its SHA-256 file. Follow the manual installation instructions in the README.
+
+The LMS host needs Python 3.10+, pip and access to PyPI. Select your player,
+allow pop-ups and sign in on Qobuz. LMS may retain the session after removal.
 
 The bridge handles one selected LMS player per instance. Gapless playback
 depends on the player and stream format. Turn off shuffle, repeat and crossfade

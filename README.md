@@ -4,14 +4,14 @@ Choose a Squeezebox or Squeezelite player in the Qobuz app and control it
 from your phone or desktop. The plugin runs on the Raspberry Pi hosting
 [Lyrion Music Server](https://lyrion.org/) (LMS).
 
-[Guida in italiano](RELEASE.it.md) · **[Install on piCorePlayer](#installation-on-picoreplayer)** ·
-[Update an existing installation](#update-an-existing-picoreplayer-installation-from-your-computer) ·
+[Guida in italiano](RELEASE.it.md) · **[Install with LMS](#install-with-lms)** ·
+[Update or remove](#update-or-remove-the-lms-plugin) ·
 [Troubleshooting](#troubleshooting)
 
 | Component | Author | Version |
 |---|---|---|
 | [QobuzProxy engine](https://github.com/leolobato/qobuz-proxy) | [Leo Lobato](https://github.com/leolobato) | 1.9.0 |
-| [Python bridge](bridge/) and [Perl plugin for LMS](Plugins/QobuzConnect/) | [Fabrizio Balducci](https://github.com/fabrus69) | 1.0.0 |
+| [Python bridge](bridge/) and [Perl plugin for LMS](Plugins/QobuzConnect/) | [Fabrizio Balducci](https://github.com/fabrus69) | 1.0.3 |
 
 The integration adds LMS player selection, native queueing for gapless
 playback and transfer from your phone at the current track position.
@@ -20,6 +20,73 @@ It requires a Qobuz account with streaming access and one configured LMS player.
 This is an independent community project. It is not affiliated with Qobuz,
 piCorePlayer or Lyrion Music Server. See [credits](CREDITS.md) and the
 [MIT license](LICENSE).
+
+## Install with LMS
+
+You need a configured Squeezebox or Squeezelite player, a Qobuz streaming
+account, Python 3.10+ and pip on the LMS host. On piCorePlayer check
+`python3 --version` and `python3 -m pip --version`. If needed, install the
+extensions with `tce-load -wi python3.tcz python3-pip.tcz`. LMS must be able to
+write to its plugin directory and reach PyPI. Use one installation method per server.
+
+### Private release
+
+While this project is private, sign in to GitHub on your computer and download
+`QobuzConnect-v1.0.3.zip`, its `.sha256` file and `repo-local.xml` from
+[release v1.0.3](https://github.com/fabrus69/qobuz-connect-lms/releases/tag/v1.0.3).
+From the download directory on macOS, run the following commands. On Linux use
+`sha256sum -c` for the first command. Stop if verification fails. Replace
+`picoreplayer.local` with the LMS host name or address if needed.
+
+```sh
+shasum -a 256 -c QobuzConnect-v1.0.3.zip.sha256
+ssh tc@picoreplayer.local 'mkdir -p /tmp/qobuz-lms-repo'
+scp QobuzConnect-v1.0.3.zip repo-local.xml tc@picoreplayer.local:/tmp/qobuz-lms-repo/
+ssh tc@picoreplayer.local 'cd /tmp/qobuz-lms-repo && python3 -m http.server 8766 --bind 127.0.0.1'
+```
+
+Leave this terminal open. In **Settings → Plugins → Additional repositories**
+add the following address. It points to the LMS host itself.
+
+```text
+http://127.0.0.1:8766/repo-local.xml
+```
+
+After installation remove this temporary address from the list, apply the
+change and press Ctrl+C in the terminal. Repeat with the next release for updates.
+Keep the repository address in place if you intend to run the server continuously.
+
+### Public repository
+
+Use this address only when both the index and ZIP are publicly downloadable.
+A private GitHub repository can return HTTP 404 to LMS even when your browser
+is signed in. Never put an access token in the URL.
+
+```text
+https://raw.githubusercontent.com/fabrus69/qobuz-connect-lms/main/repo.xml
+```
+
+### Activate and sign in
+
+1. Apply the repository change, enable **Qobuz Connect** and restart LMS when prompted.
+2. Open **Settings → Plugins → Qobuz Connect**. Allow a few minutes for Python
+   setup. The plugin installs QobuzProxy and the bridge before sign-in.
+3. Select your player and choose **Sign in with Qobuz**. Allow pop-ups and
+   leave LMS open. Enter credentials only on Qobuz. If more than ten minutes
+   have passed, reload settings before starting sign-in.
+4. On the same LAN, open Qobuz, select the device in the Connect menu and play a track.
+
+LMS saves your email, user ID and session token in its preferences. Protect the
+server and backups. Sign in again if the session expires. Never share unredacted logs.
+
+### Update or remove the LMS plugin
+
+Use **Settings → Plugins** to apply updates or deselect Qobuz Connect. Restart
+LMS when prompted. Playback stops during restart. A new plugin version may
+reinstall dependencies. LMS can retain the account and selected player after
+removal. For a fresh login, stop LMS and move `prefs/plugin/qobuzconnect.prefs`
+to a private location outside the active preferences directory before restarting.
+Other Qobuz plugins have separate files.
 
 ## How it works
 
@@ -96,7 +163,7 @@ depends on the player, buffering and any format changes between tracks.
 
 ---
 
-## Update an existing piCorePlayer installation from your computer
+## SSH only · Update an external bridge
 
 Run the updater from the extracted directory on your computer. Replace the
 hostname with the address of your Raspberry Pi.
@@ -120,20 +187,19 @@ On startup failure it attempts to restore the previous files. After startup
 it runs `pcp bu` and verifies the bridge files in `mydata.tgz`. A persistence
 failure leaves the new version running. Check the backup before rebooting.
 
-## Installation on piCorePlayer
+## SSH only · Install an external bridge on piCorePlayer
 
 This release includes the Perl plugin, the Python bridge and QobuzProxy.
-Install the complete package on the Raspberry Pi running LMS. The LMS
-plugin manager alone cannot install the Python dependencies.
+For a manual installation, run the following steps on the Raspberry Pi hosting LMS.
 
 1. Download the archive and its `.sha256` file to the same directory.
-   Run `shasum -a 256 -c qobuz-connect-lms-1.0.0.tar.gz.sha256` on macOS or
-   `sha256sum -c qobuz-connect-lms-1.0.0.tar.gz.sha256` on Linux. Stop if the
+   Run `shasum -a 256 -c qobuz-connect-lms-1.0.3.tar.gz.sha256` on macOS or
+   `sha256sum -c qobuz-connect-lms-1.0.3.tar.gz.sha256` on Linux. Stop if the
    checksum does not match. Replace the hostname below
    if your player uses another name. From the download directory, run
 
    ```sh
-   scp qobuz-connect-lms-1.0.0.tar.gz tc@picoreplayer.local:/tmp/
+   scp qobuz-connect-lms-1.0.3.tar.gz tc@picoreplayer.local:/tmp/
    ssh tc@picoreplayer.local
    ```
 
@@ -143,8 +209,8 @@ plugin manager alone cannot install the Python dependencies.
    ```sh
    tce-load -wi python3.tcz python3-pip.tcz
    cd /tmp
-   tar xzf qobuz-connect-lms-1.0.0.tar.gz
-   cd qobuz-connect-lms-1.0.0
+   tar xzf qobuz-connect-lms-1.0.3.tar.gz
+   cd qobuz-connect-lms-1.0.3
    sudo sh install.sh
    ```
 
@@ -152,8 +218,8 @@ plugin manager alone cannot install the Python dependencies.
    Confirm that the piCorePlayer backup succeeds before rebooting.
 
 3. Restart LMS from the piCorePlayer LMS page. Open **Settings → Plugins →
-   Qobuz Connect** in LMS. Enter your Qobuz email and password, select the
-   Squeezebox player, choose a device name and save.
+   Qobuz Connect** in LMS. Select the Squeezebox player, choose a device name,
+   then click **Sign in with Qobuz** and finish in the new tab.
 4. Open the Qobuz app on the same local network and select that device from
    the Connect menu. To verify playback, start a track and try pause and resume.
 
@@ -267,7 +333,14 @@ settings can affect the actual output format.
 - Verify mDNS (Bonjour/Avahi) is working on the Pi: `avahi-browse -a`
 - Check bridge log: `tail -f /tmp/qobuzconnect-bridge.log`
 
-**Bridge not starting**
+**Python setup or sign-in fails**
+- Check `Cache/InstalledPlugins/Plugins/QobuzConnect/runtime/setup.log` on
+  the LMS host. Verify pip and network access, then restart LMS to retry.
+- If setup succeeded, reload the settings page and allow pop-ups. Check
+  `server.log` and `qobuzconnect-bridge.log` (often in `/tmp` on piCorePlayer).
+- If an old settings page persists, restart LMS when playback is stopped and reload it.
+
+**External bridge installed via SSH**
 - Confirm Python 3 and qobuz-proxy are installed: `PYTHONPATH=/opt/qobuz-bridge/lib python3 -c "import qobuz_proxy"`
 - Check LMS log for Perl errors
 - Try running the bridge manually (see "Manual usage" above)

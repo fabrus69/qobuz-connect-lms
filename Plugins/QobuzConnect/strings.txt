@@ -11,28 +11,32 @@ PLUGIN_QOBUZCONNECT_ACCOUNT
 	EN	Qobuz Account
 
 PLUGIN_QOBUZCONNECT_ACCOUNT_DESC
-	EN	Enter your Qobuz email and password. The plugin will authenticate automatically.
-
-PLUGIN_QOBUZCONNECT_EMAIL
-	EN	Email
-
-PLUGIN_QOBUZCONNECT_PASSWORD
-	EN	Password
-
-PLUGIN_QOBUZCONNECT_PASSWORD_DESC
-	EN	Leave blank to keep the current session. Sign in again if the token expires.
+	EN	Select a player and sign in on Qobuz. Keep this page open.
+	IT	Seleziona un player e accedi sul sito Qobuz. Lascia aperta questa pagina.
 
 PLUGIN_QOBUZCONNECT_LOGGED_IN_AS
 	EN	Logged in as %s
+	IT	Connesso come %s
 
-PLUGIN_QOBUZCONNECT_NOT_LOGGED_IN
-	EN	Not logged in — enter your credentials and save.
+PLUGIN_QOBUZCONNECT_LOGIN
+	EN	Sign in with Qobuz
+	IT	Accedi con Qobuz
 
-PLUGIN_QOBUZCONNECT_LOGIN_OK
-	EN	Successfully logged in as %s
+PLUGIN_QOBUZCONNECT_SELECT_FIRST
+	EN	Select a player first.
+	IT	Seleziona prima un player.
+
+PLUGIN_QOBUZCONNECT_BROWSER
+	EN	Complete sign-in in the new tab. Allow pop-ups if needed.
+	IT	Completa il login nella nuova scheda. Se necessario, consenti i popup.
+
+PLUGIN_QOBUZCONNECT_WAIT
+	EN	Setting up the bridge and checking your account. This may take a few minutes.
+	IT	Installazione del bridge e verifica in corso. Potrebbero servire alcuni minuti.
 
 PLUGIN_QOBUZCONNECT_LOGIN_ERROR
-	EN	Login failed: %s
+	EN	Sign-in failed or expired. Reload this page and try again.
+	IT	Accesso fallito o scaduto. Ricarica la pagina e riprova.
 
 PLUGIN_QOBUZCONNECT_PLAYER
 	EN	Squeezebox Player
@@ -75,3 +79,7 @@ PLUGIN_QOBUZCONNECT_PROXY_PORT
 
 PLUGIN_QOBUZCONNECT_LOG_LEVEL
 	EN	Log Level
+
+PLUGIN_QOBUZCONNECT_SETUP_ERROR
+	EN	Python setup failed. Check runtime/setup.log and restart LMS to retry.
+	IT	Installazione Python fallita. Controlla runtime/setup.log e riavvia LMS per riprovare.

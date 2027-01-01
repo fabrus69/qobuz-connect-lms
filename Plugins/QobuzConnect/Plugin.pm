@@ -16,8 +16,7 @@ use File::Basename qw(dirname);
 use File::Spec;
 use POSIX ();
 use Scalar::Util qw(blessed);
-use Digest::MD5 qw(md5_hex);
-use LWP::UserAgent;
+use IPC::Open2 qw(open2);
 use JSON::XS;
 use URI::Escape qw(uri_unescape);
 
@@ -86,6 +85,9 @@ sub initPlugin {
     if (main::WEBUI) {
         require Plugins::QobuzConnect::Settings;
         Plugins::QobuzConnect::Settings->new($class);
+        Slim::Web::Pages->addPageFunction(
+            qr{^plugins/QobuzConnect/oauth/[a-f0-9]{48}\.html$}, \&oauth_callback
+        );
     }
 
     Slim::Control::Request::addDispatch(
@@ -98,14 +100,11 @@ sub initPlugin {
         [1, 0, 0, \&_cmd_start_at],
     );
 
-    # If credentials are stored but token is missing, attempt login before starting bridge
-    if ($prefs->get('email') && $prefs->get('password') && !$prefs->get('auth_token')) {
-        $class->login_qobuz();
-    }
+    $prefs->set('password', '') if $prefs->get('password');
 
-    # Clear the legacy password once this installation has a usable token.
-    if ($prefs->get('auth_token') && $prefs->get('password')) {
-        $prefs->set('password', '');
+    # Install dependencies before the short-lived OAuth code is requested.
+    if (!$prefs->get('auth_token') && _bridge_script() =~ m{/runtime/bootstrap[.]py$}) {
+        _start_worker($class, '--prepare');
     }
 
     # Start the bridge after a short delay so LMS finishes its own init first
@@ -117,6 +116,7 @@ sub initPlugin {
 sub shutdownPlugin {
     my $class = shift;
     Slim::Utils::Timers::killTimers($class, \&_watchdog);
+    _cancel_oauth($class);
     _stop_bridge();
     $log->info('Qobuz Connect plugin shut down');
 }
@@ -128,6 +128,10 @@ sub getDisplayName { 'PLUGIN_QOBUZCONNECT' }
 # ---------------------------------------------------------------------------
 
 sub _bridge_script {
+    my $bootstrap = File::Spec->catfile(dirname(__FILE__), 'runtime', 'bootstrap.py');
+    return $bootstrap if -f $bootstrap && !-f File::Spec->catfile(dirname(__FILE__), 'env.conf');
+
+
     # The bridge lives alongside this plugin file, two directories up under
     # lms-plugin/bridge/__main__.py.  When installed via install.sh the full
     # path is written into the QOBUZCONNECT_BRIDGE_DIR env var; fall back to
@@ -166,6 +170,7 @@ sub _build_env {
 }
 
 sub _start_bridge {
+    return if $bridge_pid;
     my $class = shift;
 
     my $player_mac = $prefs->get('player_mac') // '';
@@ -212,7 +217,8 @@ sub _start_bridge {
             close($fh);
         }
 
-        exec($python, $script);
+        my @flags = $script =~ m{/runtime/bootstrap[.]py$} ? ('-I') : ();
+        exec($python, @flags, $script);
         POSIX::_exit(1);
     }
 
@@ -332,57 +338,130 @@ sub _cmd_now_playing {
     $request->setStatusDone();
 }
 
-sub login_qobuz {
-    my ($class, $email, $password) = @_;
+# Only the settings page which started the login can submit its callback.
+my %pending;
+my ($worker, $oauth_error);
 
-    $email    //= $prefs->get('email')    // '';
-    $password //= $prefs->get('password') // '';
+sub oauth_nonce {
+    delete $pending{$_} for grep { $pending{$_} < time } keys %pending;
+    open my $fh, '<', '/dev/urandom' or die 'No secure random source';
+    read($fh, my $bytes, 24) == 24 or die 'Cannot generate OAuth state';
+    my $nonce = unpack('H*', $bytes);
+    $pending{$nonce} = time + 600;
+    return $nonce;
+}
 
-    unless ($email && $password) {
-        return { error => 'Missing email or password' };
+sub oauth_callback {
+    # Never interpolate request parameters into this page or send them to a third party.
+    my $html = <<'HTML';
+<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<title>Qobuz Connect</title>
+<p>Ritorna alle impostazioni di Qobuz Connect in LMS. / Return to LMS settings.</p>
+<script>
+const state = location.pathname.split('/').pop().split('.')[0];
+const code = new URLSearchParams(location.search).get('code_autorisation');
+history.replaceState(null, '', '/plugins/QobuzConnect/settings/basic.html');
+const channel = new BroadcastChannel('qobuz-' + state);
+channel.onmessage = () => window.close();
+channel.postMessage(code);
+</script>
+HTML
+    return \$html;
+}
+
+sub oauth_status {
+    return 'pending' if $worker;
+    return 'setup_error' if ($oauth_error // '') eq 'setup';
+    return $oauth_error ? 'error' : 'idle';
+}
+
+sub start_oauth {
+    my ($class, $state, $code) = @_;
+    return if $worker;
+    my $expiry = delete $pending{$state // ''};
+    return unless $expiry && $expiry >= time;
+    $oauth_error = 1;
+    return unless defined $code && $code =~ /\A[!-~]{1,2048}\z/;
+    _start_worker($class, '--lms-oauth', $code);
+}
+
+sub _start_worker {
+    my ($class, $mode, $code) = @_;
+    $oauth_error = 'setup' if $mode eq '--prepare';
+    my $script = _bridge_script();
+    my @flags = $script =~ m{/runtime/bootstrap[.]py$} ? ('-I') : ();
+    my ($reader, $writer);
+    my $pid = eval { open2($reader, $writer, _python3(), @flags, $script, $mode) };
+    return unless $pid;
+    local $SIG{PIPE} = 'IGNORE';
+    print {$writer} "$code\n" if defined $code;
+    close $writer;
+    $worker = { mode => $mode, pid => $pid, fh => $reader, data => '', deadline => time + 600 };
+    Slim::Utils::Timers::setTimer($class, Time::HiRes::time() + 0.3, \&_poll_oauth);
+}
+
+sub _cancel_oauth {
+    my ($class) = @_;
+    Slim::Utils::Timers::killTimers($class, \&_poll_oauth);
+    if ($worker) {
+        kill 'TERM', $worker->{pid};
+        waitpid($worker->{pid}, 0);
+        $worker = undef;
     }
+    %pending = ();
+}
 
-    my $ua = LWP::UserAgent->new(timeout => 15, agent => 'Mozilla/5.0');
-    my $resp = $ua->post(
-        'https://www.qobuz.com/api.json/0.2/user/login',
-        'X-App-Id' => '304027809',
-        Content_Type => 'application/x-www-form-urlencoded',
-        Content => [
-            email    => $email,
-            password => md5_hex($password),
-            app_id   => '304027809',
-        ],
-    );
-
-    unless ($resp->is_success) {
-        my $msg = eval { decode_json($resp->content)->{message} } || $resp->status_line;
-        $log->warn("Qobuz login failed: $msg");
-        return { error => $msg };
+sub _poll_oauth {
+    my ($class) = @_;
+    return unless $worker;
+    if (time > $worker->{deadline}) {
+        _cancel_oauth($class);
+        return;
     }
-
-    my $data = eval { decode_json($resp->content) };
-    if ($@ || !$data) {
-        return { error => 'Invalid response from Qobuz' };
+    my $fh = $worker->{fh};
+    my $bits = '';
+    vec($bits, fileno($fh), 1) = 1;
+    if (select($bits, undef, undef, 0) > 0) {
+        my $n = sysread($fh, my $chunk, 8192);
+        if (!$n) {
+            waitpid($worker->{pid}, 0);
+            my $data = eval { decode_json($worker->{data}) };
+            my $mode = $worker->{mode};
+            $worker = undef;
+            if ($mode eq '--prepare') {
+                if (ref($data) eq 'HASH' && $data->{ready}) {
+                    $oauth_error = 0;
+                    $log->info('Python bridge dependencies ready');
+                } else {
+                    $log->warn('Python setup failed. Check runtime/setup.log');
+                }
+            } elsif (_save_oauth($data)) {
+                $oauth_error = 0;
+                $class->restart_bridge();
+            } else {
+                $log->warn('Qobuz OAuth failed. Check Python setup and sign in again.');
+            }
+            return;
+        }
+        $worker->{data} .= $chunk;
+        if (length($worker->{data}) > 32768) {
+            _cancel_oauth($class);
+            return;
+        }
     }
+    Slim::Utils::Timers::setTimer($class, Time::HiRes::time() + 0.3, \&_poll_oauth);
+}
 
-    my $user_id    = $data->{user}{id}       // '';
-    my $auth_token = $data->{user_auth_token} // '';
-    my $name       = $data->{user}{display_name} // $email;
-
-    unless ($user_id && $auth_token) {
-        my $msg = $data->{message} || 'Login failed';
-        $log->warn("Qobuz login error: $msg");
-        return { error => $msg };
-    }
-
-    $prefs->set('email',        $email);
-    $prefs->set('password',     '');  # Persist the token only.
-    $prefs->set('user_id',      $user_id);
-    $prefs->set('auth_token',   $auth_token);
-    $prefs->set('display_name', $name);
-
-    $log->info("Logged in to Qobuz as $name (ID: $user_id)");
-    return { ok => 1, display_name => $name, user_id => $user_id };
+sub _save_oauth {
+    my ($data) = @_;
+    return unless ref($data) eq 'HASH' && ($data->{user_id} // '') =~ /\A[0-9]+\z/
+        && ($data->{user_auth_token} // '') =~ /\A[!-~]+\z/;
+    $prefs->set('user_id', $data->{user_id});
+    $prefs->set('auth_token', $data->{user_auth_token});
+    $prefs->set('email', $data->{email} // '');
+    $prefs->set('display_name', $data->{display_name} || $data->{email} || $data->{user_id});
+    $prefs->set('password', '');
+    return 1;
 }
 
 sub bridge_status {
