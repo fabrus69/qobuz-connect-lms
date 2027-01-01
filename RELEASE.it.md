@@ -28,44 +28,25 @@ Python 3.10 o successivo e pip sul server LMS. Su piCorePlayer verifica con
 estensioni con `tce-load -wi python3.tcz python3-pip.tcz`. LMS deve poter
 scrivere nella cartella del plugin e raggiungere PyPI.
 
-### Se il repository GitHub è privato
+### Aggiungi il repository
 
-Dal computer accedi a GitHub e scarica dalla [release 1.0.3](https://github.com/fabrus69/qobuz-connect-lms/releases/tag/v1.0.3)
-i file `QobuzConnect-v1.0.3.zip`, `QobuzConnect-v1.0.3.zip.sha256` e
-`repo-local.xml`. Nella cartella dei download esegui questi comandi.
-Su Linux sostituisci `shasum -a 256` con `sha256sum`. Fermati se la verifica
-fallisce. Se necessario sostituisci `picoreplayer.local` con l’indirizzo del Raspberry.
-
-```sh
-shasum -a 256 -c QobuzConnect-v1.0.3.zip.sha256
-ssh tc@picoreplayer.local 'mkdir -p /tmp/qobuz-lms-repo'
-scp QobuzConnect-v1.0.3.zip repo-local.xml tc@picoreplayer.local:/tmp/qobuz-lms-repo/
-ssh tc@picoreplayer.local 'cd /tmp/qobuz-lms-repo && python3 -m http.server 8766 --bind 127.0.0.1'
-```
-
-Lascia aperto il terminale. In **Impostazioni → Plugin → Repository aggiuntivi**
-incolla questo indirizzo, che LMS raggiunge direttamente sul Raspberry.
-
-```text
-http://127.0.0.1:8766/repo-local.xml
-```
-
-Dopo l’installazione rimuovi l’indirizzo temporaneo dall’elenco, applica la
-modifica e premi Ctrl+C nel terminale. Ripeti la procedura per gli aggiornamenti.
-
-### Quando il repository sarà pubblico
-
-Se indice e ZIP sono accessibili senza autenticazione, basta aggiungere
-questo indirizzo in LMS. Finché GitHub è privato, LMS può ricevere un errore
-404 anche se hai effettuato l’accesso dal browser. Non inserire token nell’URL.
+In LMS apri **Impostazioni → Plugin → Repository aggiuntivi**. Incolla
+l’indirizzo seguente e premi **Applica**. LMS scarica direttamente lo ZIP
+da GitHub. Non servono un account GitHub o un server web locale.
 
 ```text
 https://raw.githubusercontent.com/fabrus69/qobuz-connect-lms/main/repo.xml
 ```
 
+**Hai usato il repository di prova?** Sostituisci la voce temporanea di
+Qobuz Connect su `127.0.0.1` (porta 8765 o 8766) con l’indirizzo qui sopra.
+Lascia il plugin attivo e premi **Applica**. Il player selezionato e la
+sessione salvata restano configurati. Mantieni l’indirizzo pubblico
+nell’elenco per ricevere gli aggiornamenti.
+
 ### Attivazione e primo ascolto
 
-1. Applica la modifica, seleziona **Qobuz Connect** e riavvia LMS quando richiesto.
+1. Seleziona **Qobuz Connect** nell’elenco dei plugin, premi **Applica** e riavvia LMS quando richiesto.
 2. Apri **Impostazioni → Plugin → Qobuz Connect**. Al primo avvio attendi
    qualche minuto mentre LMS prepara il bridge Python.
 3. Seleziona il player e premi **Accedi con Qobuz**. Consenti i popup e lascia
@@ -77,6 +58,9 @@ https://raw.githubusercontent.com/fabrus69/qobuz-connect-lms/main/repo.xml
 
 ### Aggiornamento, rimozione e problemi comuni
 
+- Se il plugin non compare, verifica che l’indirizzo termini con
+  `/main/repo.xml` e che LMS possa raggiungere `raw.githubusercontent.com`
+  e scaricare lo ZIP da GitHub. Applica le impostazioni e riapri l’elenco.
 - Per aggiornare o rimuovere il plugin usa **Impostazioni → Plugin**.
   Il riavvio di LMS interrompe la riproduzione. Dopo un aggiornamento LMS
   può reinstallare le dipendenze.
@@ -98,7 +82,7 @@ https://raw.githubusercontent.com/fabrus69/qobuz-connect-lms/main/repo.xml
 Usa un solo metodo di installazione sullo stesso server. Questa procedura
 installa il bridge in `/opt/qobuz-bridge` e richiede l’archivio dei sorgenti.
 
-Scarica `qobuz-connect-lms-1.0.3.tar.gz` e il corrispondente file `.sha256`.
+Dalla [release 1.0.3](https://github.com/fabrus69/qobuz-connect-lms/releases/tag/v1.0.3) scarica `qobuz-connect-lms-1.0.3.tar.gz` e il corrispondente file `.sha256`.
 Nella cartella dei download verifica l’archivio con `shasum -a 256 -c qobuz-connect-lms-1.0.3.tar.gz.sha256`
 su macOS o `sha256sum -c qobuz-connect-lms-1.0.3.tar.gz.sha256` su Linux.
 Procedi solo se il controllo riesce.

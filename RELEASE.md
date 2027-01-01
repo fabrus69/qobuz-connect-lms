@@ -18,21 +18,29 @@ The settings page now displays the player selector and credit separators
 correctly. Versioned ZIP timestamps help LMS refresh cached templates.
 This release includes OAuth sign-in and automatic Python setup on piCorePlayer.
 
-## Installation
+## Install with LMS
 
-See the [English instructions](https://github.com/fabrus69/qobuz-connect-lms/blob/v1.0.3/README.md#install-with-lms)
-or the [Italian guide](https://github.com/fabrus69/qobuz-connect-lms/blob/v1.0.3/RELEASE.it.md).
+The LMS host needs Python 3.10+, pip and access to GitHub and PyPI.
+In **Settings → Plugins → Additional repositories**, add the following URL
+and click **Apply**.
 
-- **Private LMS installation** — Download `repo-local.xml`, `QobuzConnect-v1.0.3.zip`
-  and its SHA-256 file. Serve the index and ZIP together on the LMS host as
-  described in the guide. The local index uses port 8766.
-- **Existing LMS installation** — Apply the update in Settings → Plugins.
-  Restart LMS and wait for Python setup to finish before signing in.
-- **External bridge via SSH** — Download `qobuz-connect-lms-1.0.3.tar.gz` and
-  its SHA-256 file. Follow the manual installation instructions in the README.
+```text
+https://raw.githubusercontent.com/fabrus69/qobuz-connect-lms/main/repo.xml
+```
 
-The LMS host needs Python 3.10+, pip and access to PyPI. Select your player,
-allow pop-ups and sign in on Qobuz. LMS may retain the session after removal.
+1. Enable **Qobuz Connect**, apply the change and restart LMS when prompted.
+2. Open the plugin settings and wait for Python setup to finish.
+3. Select your player and click **Sign in with Qobuz**. Allow pop-ups and
+   leave LMS open while you sign in on Qobuz.
+
+If you used the test repository, replace its loopback URL with the public
+address above and keep the plugin enabled. LMS handles future updates.
+
+[English installation guide](https://github.com/fabrus69/qobuz-connect-lms/blob/main/README.md#install-with-lms) ·
+[Guida in italiano](https://github.com/fabrus69/qobuz-connect-lms/blob/main/RELEASE.it.md#installazione-con-lms)
+
+For an external bridge via SSH, download `qobuz-connect-lms-1.0.3.tar.gz`
+and its SHA-256 file. Follow the manual installation instructions in the README.
 
 The bridge handles one selected LMS player per instance. Gapless playback
 depends on the player and stream format. Turn off shuffle, repeat and crossfade

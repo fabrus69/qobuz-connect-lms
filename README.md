@@ -29,46 +29,24 @@ account, Python 3.10+ and pip on the LMS host. On piCorePlayer check
 extensions with `tce-load -wi python3.tcz python3-pip.tcz`. LMS must be able to
 write to its plugin directory and reach PyPI. Use one installation method per server.
 
-### Private release
+### Add the repository
 
-While this project is private, sign in to GitHub on your computer and download
-`QobuzConnect-v1.0.3.zip`, its `.sha256` file and `repo-local.xml` from
-[release v1.0.3](https://github.com/fabrus69/qobuz-connect-lms/releases/tag/v1.0.3).
-From the download directory on macOS, run the following commands. On Linux use
-`sha256sum -c` for the first command. Stop if verification fails. Replace
-`picoreplayer.local` with the LMS host name or address if needed.
-
-```sh
-shasum -a 256 -c QobuzConnect-v1.0.3.zip.sha256
-ssh tc@picoreplayer.local 'mkdir -p /tmp/qobuz-lms-repo'
-scp QobuzConnect-v1.0.3.zip repo-local.xml tc@picoreplayer.local:/tmp/qobuz-lms-repo/
-ssh tc@picoreplayer.local 'cd /tmp/qobuz-lms-repo && python3 -m http.server 8766 --bind 127.0.0.1'
-```
-
-Leave this terminal open. In **Settings → Plugins → Additional repositories**
-add the following address. It points to the LMS host itself.
-
-```text
-http://127.0.0.1:8766/repo-local.xml
-```
-
-After installation remove this temporary address from the list, apply the
-change and press Ctrl+C in the terminal. Repeat with the next release for updates.
-Keep the repository address in place if you intend to run the server continuously.
-
-### Public repository
-
-Use this address only when both the index and ZIP are publicly downloadable.
-A private GitHub repository can return HTTP 404 to LMS even when your browser
-is signed in. Never put an access token in the URL.
+In LMS, open **Settings → Plugins → Additional repositories**. Paste the
+following URL and click **Apply**. LMS downloads the plugin ZIP directly
+from GitHub. You do not need a GitHub account or a local web server.
 
 ```text
 https://raw.githubusercontent.com/fabrus69/qobuz-connect-lms/main/repo.xml
 ```
 
+**Switching from the test repository?** Replace the temporary Qobuz Connect
+entry on `127.0.0.1` (port 8765 or 8766) with the URL above. Keep the plugin
+enabled and click **Apply**. Your selected player and saved session stay in
+place. Leave the public URL in the list to receive updates.
+
 ### Activate and sign in
 
-1. Apply the repository change, enable **Qobuz Connect** and restart LMS when prompted.
+1. Enable **Qobuz Connect** in the plugin list, click **Apply** and restart LMS when prompted.
 2. Open **Settings → Plugins → Qobuz Connect**. Allow a few minutes for Python
    setup. The plugin installs QobuzProxy and the bridge before sign-in.
 3. Select your player and choose **Sign in with Qobuz**. Allow pop-ups and
@@ -327,6 +305,12 @@ settings can affect the actual output format.
 ---
 
 ## Troubleshooting
+
+**Qobuz Connect is missing from the plugin list**
+- Check the repository URL ends in `/main/repo.xml`. Use the raw URL above.
+- Verify that the LMS host can reach `raw.githubusercontent.com` and download
+  the ZIP from [GitHub Releases](https://github.com/fabrus69/qobuz-connect-lms/releases).
+- Apply the settings and reopen the plugin list.
 
 **Device not appearing in Qobuz app**
 - Check that port 8690 is reachable from your phone/desktop
